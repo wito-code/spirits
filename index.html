@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f7f6f1">
+    <meta name="description" content="A quiet space to notice how each day feels.">
+    <title>Spirits — your daily mood journal</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <button class="brand" type="button" data-view="home" aria-label="Spirits home">
+          <span class="brand-mark" aria-hidden="true">s</span>
+          <span>spirits<span class="brand-period">.</span></span>
+        </button>
+        <div class="topbar-actions">
+          <span class="privacy-note"><span class="privacy-dot"></span> Just for you</span>
+          <button class="icon-button" id="install-button" type="button" hidden aria-label="Install Spirits" title="Install app">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main>
+        <section class="view active" id="home-view" aria-labelledby="home-title">
+          <div class="welcome-layout">
+            <div class="welcome-copy">
+              <p class="eyebrow" id="today-label">YOUR DAILY CHECK-IN</p>
+              <h1 id="home-title">A moment to<br><span>check in.</span></h1>
+              <p class="welcome-description">No fixing, no judging. Just notice what today felt like.</p>
+              <div class="home-actions">
+                <button class="button button-primary button-large" id="log-day-button" type="button">
+                  <span class="button-icon" aria-hidden="true">＋</span>
+                  <span><strong id="log-button-label">Log the day</strong><small id="log-button-date"></small></span>
+                  <span class="button-arrow" aria-hidden="true">↗</span>
+                </button>
+                <button class="button button-secondary button-large" type="button" data-view="data">
+                  <span class="button-icon button-icon-muted" aria-hidden="true">▦</span>
+                  <span><strong>See your data</strong><small>Your days, at a glance</small></span>
+                  <span class="button-arrow" aria-hidden="true">↗</span>
+                </button>
+              </div>
+            </div>
+            <aside class="today-card" aria-label="Your recent mood">
+              <div class="today-card-top">
+                <span class="card-kicker">YOUR JOURNEY</span>
+                <span class="sparkle" aria-hidden="true">✳</span>
+              </div>
+              <p class="today-number" id="entry-count">0<span> days</span></p>
+              <p class="today-caption">Every entry is a little more understanding.</p>
+              <div class="recent-moods" id="recent-moods" aria-label="Recent moods"></div>
+              <p class="recent-label" id="recent-label">Your first check-in is waiting.</p>
+            </aside>
+          </div>
+          <div class="home-footnote"><span>✦</span> Small moments add up. Be kind to yourself.</div>
+        </section>
+
+        <section class="view" id="log-view" aria-labelledby="log-title" hidden>
+          <div class="page-heading">
+            <button class="back-link" type="button" data-view="home"><span aria-hidden="true">←</span> Home</button>
+            <p class="eyebrow">DAILY CHECK-IN</p>
+            <h1 id="log-title">How did it <em>feel?</em></h1>
+            <p class="page-intro">Choose the feeling that comes closest. There’s no wrong answer.</p>
+          </div>
+          <form id="entry-form">
+            <input id="entry-date" name="date" type="hidden">
+            <section class="form-card mood-card" aria-labelledby="mood-label">
+              <div class="form-card-heading">
+                <div><p class="card-kicker">01 / THE BIG PICTURE</p><h2 id="mood-label">Your mood</h2></div>
+                <span class="optional-tag required-tag">Pick one</span>
+              </div>
+              <div class="mood-options" id="mood-options"></div>
+              <p class="field-error" id="mood-error" role="alert" hidden>Please choose the mood that fits today.</p>
+            </section>
+
+            <details class="form-card details-card" id="details-card">
+              <summary class="form-card-heading details-summary">
+                <span><span class="card-kicker">02 / THE DETAILS</span><strong>A little more, if you like</strong></span>
+                <span class="optional-tag">All optional <span class="chevron" aria-hidden="true">⌄</span></span>
+              </summary>
+              <div class="details-content">
+                <p class="details-intro">Patterns can be helpful. Add anything that feels worth remembering.</p>
+                <div class="field-grid">
+                  <label class="field"><span>Work intensity</span><select name="work"><option value="">Not noted</option><option value="1">1 · Very light</option><option value="2">2 · Light</option><option value="3">3 · Medium</option><option value="4">4 · Intense</option><option value="5">5 · Very intense</option></select></label>
+                  <label class="field"><span>Social intensity</span><select name="social"><option value="">Not noted</option><option value="1">1 · Very light</option><option value="2">2 · Light</option><option value="3">3 · Medium</option><option value="4">4 · Intense</option><option value="5">5 · Very intense</option></select></label>
+                  <label class="field"><span>Second chakra struggle</span><select name="chakra"><option value="">Not noted</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+                  <label class="field"><span>Master presence</span><select name="master"><option value="">Not noted</option><option value="1">1 · A little</option><option value="2">2</option><option value="3">3 · Present</option><option value="4">4</option><option value="5">5 · Very present</option></select></label>
+                  <label class="field"><span>Satsang intensity</span><select name="satsang"><option value="">Not noted</option><option value="1">1 · Very light</option><option value="2">2 · Light</option><option value="3">3 · Medium</option><option value="4">4 · Intense</option><option value="5">5 · Very intense</option></select></label>
+                  <label class="field"><span>Hours of sleep</span><select name="sleep"><option value="">Not noted</option><option value="3">3 hours</option><option value="4">4 hours</option><option value="5">5 hours</option><option value="6">6 hours</option><option value="7">7 hours</option><option value="7.5">7.5 hours</option><option value="9">9 hours</option></select></label>
+                  <label class="field field-wide"><span>A note to your future self</span><textarea name="comment" rows="3" maxlength="1000" placeholder="Anything you’d like to remember…"></textarea></label>
+                </div>
+              </div>
+            </details>
+            <div class="form-footer">
+              <p>Your check-in is saved only on this device.</p>
+              <button class="button button-primary save-button" type="submit"><span id="save-button-label">Save today</span><span aria-hidden="true">↗</span></button>
+            </div>
+          </form>
+        </section>
+
+        <section class="view" id="data-view" aria-labelledby="data-title" hidden>
+          <div class="page-heading data-heading">
+            <button class="back-link" type="button" data-view="home"><span aria-hidden="true">←</span> Home</button>
+            <p class="eyebrow">YOUR JOURNEY</p>
+            <h1 id="data-title">The shape of <em>your days.</em></h1>
+            <p class="page-intro">A little perspective, one day at a time.</p>
+          </div>
+          <div class="data-toolbar">
+            <div class="view-switch" role="group" aria-label="Calendar period">
+              <button type="button" class="switch-button active" data-calendar-mode="month" aria-pressed="true">Month</button>
+              <button type="button" class="switch-button" data-calendar-mode="year" aria-pressed="false">Year</button>
+            </div>
+            <div class="period-control">
+              <button class="icon-button" id="period-prev" type="button" aria-label="Previous period">←</button>
+              <strong id="period-label"></strong>
+              <button class="icon-button" id="period-next" type="button" aria-label="Next period">→</button>
+            </div>
+            <button class="button button-outline analysis-button" type="button" data-view="analysis"><span aria-hidden="true">⌁</span> Detailed analysis</button>
+          </div>
+          <div class="data-summary" id="data-summary" aria-live="polite"></div>
+          <section class="calendar-card" aria-label="Mood calendar">
+            <div class="calendar-title-row">
+              <div><p class="card-kicker">MOOD CALENDAR</p><h2 id="calendar-heading"></h2></div>
+              <span class="optional-tag" id="calendar-entry-count"></span>
+            </div>
+            <div id="calendar-content"></div>
+            <div class="legend" id="mood-legend"></div>
+          </section>
+          <section class="data-bottom">
+            <div class="data-bottom-copy"><p class="card-kicker">YOUR DATA, YOURS</p><h2>Private by nature.</h2><p>Your journal lives in this browser. Keep a backup somewhere safe.</p></div>
+            <div class="backup-actions">
+              <button class="button button-secondary" id="export-button" type="button"><span aria-hidden="true">↓</span> Export backup</button>
+              <button class="button button-outline" id="import-button" type="button"><span aria-hidden="true">↑</span> Import backup</button>
+              <input id="import-file" type="file" accept="application/json,.json" hidden>
+            </div>
+          </section>
+          <p class="status-message" id="backup-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="view" id="analysis-view" aria-labelledby="analysis-title" hidden>
+          <div class="page-heading">
+            <button class="back-link" type="button" data-view="data"><span aria-hidden="true">←</span> Your data</button>
+            <p class="eyebrow">NOTICE THE PATTERNS</p>
+            <h1 id="analysis-title">A closer <em>look.</em></h1>
+            <p class="page-intro">Choose what to compare. Your observations, your way.</p>
+          </div>
+          <section class="analysis-card">
+            <div class="analysis-controls">
+              <div class="period-control analysis-period">
+                <button class="icon-button" id="analysis-prev" type="button" aria-label="Previous period">←</button>
+                <strong id="analysis-period-label"></strong>
+                <button class="icon-button" id="analysis-next" type="button" aria-label="Next period">→</button>
+              </div>
+              <div class="view-switch" role="group" aria-label="Analysis grouping">
+                <button type="button" class="switch-button active" data-analysis-mode="month" aria-pressed="true">By day</button>
+                <button type="button" class="switch-button" data-analysis-mode="year" aria-pressed="false">By month</button>
+              </div>
+            </div>
+            <div class="analysis-body">
+              <aside class="metric-panel">
+                <p class="card-kicker">COMPARE</p>
+                <h2>Show me</h2>
+                <div id="metric-options" class="metric-options"></div>
+              </aside>
+              <div class="chart-panel">
+                <div class="chart-header"><div><p class="card-kicker">YOUR RHYTHM</p><h2 id="chart-heading"></h2></div><span class="optional-tag" id="chart-entry-count"></span></div>
+                <div class="chart-wrap" id="chart-wrap"><svg id="analysis-chart" role="img"></svg></div>
+                <p class="chart-note">Each line is scaled to its own range so you can compare how it moves.</p>
+                <div class="chart-legend" id="chart-legend"></div>
+              </div>
+            </div>
+            <div class="analysis-stats" id="analysis-stats"></div>
+          </section>
+        </section>
+      </main>
+      <footer class="site-footer"><span>spirits<span class="brand-period">.</span></span><span>A gentle practice of noticing.</span></footer>
+    </div>
+    <script src="app.js" defer></script>
+  </body>
+</html>
