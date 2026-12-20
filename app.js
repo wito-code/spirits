@@ -2,6 +2,9 @@
 
 const SUPABASE_URL = "https://ppvkhjmagdjnecvrjtjv.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
+const ENCRYPTION_VERSION = 1;
+const KDF_ITERATIONS = 310000;
+const RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 (() => {
   const supabaseClient = window.supabase?.createClient(
@@ -70,22 +73,20 @@ const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
     authSwitchCopy: document.querySelector("#auth-switch-copy"),
     authStatus: document.querySelector("#auth-status"),
     forgotPassword: document.querySelector("#forgot-password"),
-    pinScreen: document.querySelector("#pin-screen"),
-    pinForm: document.querySelector("#pin-form"),
-    pinEntry: document.querySelector("#pin-entry"),
-    pinPad: document.querySelector("#pin-pad"),
-    pinStatus: document.querySelector("#pin-status"),
-    forgotPin: document.querySelector("#forgot-pin"),
-    pinSetupScreen: document.querySelector("#pin-setup-screen"),
-    pinSetupForm: document.querySelector("#pin-setup-form"),
-    pinNew: document.querySelector("#pin-new"),
-    pinConfirm: document.querySelector("#pin-confirm"),
-    pinSetupStatus: document.querySelector("#pin-setup-status"),
+    unlockScreen: document.querySelector("#unlock-screen"),
+    unlockForm: document.querySelector("#unlock-form"),
+    unlockPassword: document.querySelector("#unlock-password"),
+    unlockStatus: document.querySelector("#unlock-status"),
+    recoverySetupScreen: document.querySelector("#recovery-setup-screen"),
+    recoverySetupForm: document.querySelector("#recovery-setup-form"),
+    recoveryKeyDisplay: document.querySelector("#recovery-key-display"),
+    copyRecoveryKey: document.querySelector("#copy-recovery-key"),
+    recoveryAcknowledgement: document.querySelector("#recovery-acknowledgement"),
+    recoverySetupStatus: document.querySelector("#recovery-setup-status"),
     recoveryScreen: document.querySelector("#recovery-screen"),
     recoveryForm: document.querySelector("#recovery-form"),
     recoveryPassword: document.querySelector("#recovery-password"),
-    recoveryPin: document.querySelector("#recovery-pin"),
-    recoveryPinConfirm: document.querySelector("#recovery-pin-confirm"),
+    recoveryKeyInput: document.querySelector("#recovery-key-input"),
     recoveryStatus: document.querySelector("#recovery-status"),
     logoutButton: document.querySelector("#logout-button"),
     lockedLogout: document.querySelector("#locked-logout")
@@ -93,6 +94,8 @@ const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
 
   let entries = {};
   let currentUser = null;
+  let masterKey = null;
+  let pendingEncryptionSetup = null;
   let authMode = "login";
   let recoveryActive = false;
   let selectedGrade = null;
@@ -138,73 +141,170 @@ const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !source || typeof source !== "object") continue;
       const grade = Number(source.grade);
       if (!moodForGrade(grade)) continue;
-      const record = { grade };
-      for (const key of ["work", "social", "master", "satsang"]) {
-        if (source[key] !== "" && source[key] !== null && source[key] !== undefined) {
-          const value = Number(source[key]);
-          if (Number.isInteger(value) && value >= 1 && value <= 5) record[key] = value;
-        }
-      }
-      if (source.sleep !== "" && source.sleep !== null && source.sleep !== undefined) {
-        const sleep = Number(source.sleep);
-        if (Number.isFinite(sleep) && sleep >= 0 && sleep <= 24) record.sleep = sleep;
-      }
-      if (source.chakra === "yes" || source.chakra === "no") record.chakra = source.chakra;
-      if (typeof source.comment === "string") record.comment = source.comment.slice(0, 1000);
-      if (typeof source.updatedAt === "string") record.updatedAt = source.updatedAt;
+      const record = { ...source, grade };
+      delete record.version;
+      if (typeof record.updatedAt !== "string") delete record.updatedAt;
       cleaned[date] = record;
     }
     return cleaned;
   }
 
-  function entryFromRow(row) {
-    const record = {
-      grade: Number(row.mood),
-      updatedAt: row.updated_at
-    };
-    for (const [source, target] of [
-      ["work_intensity", "work"],
-      ["social_intensity", "social"],
-      ["master_presence", "master"],
-      ["satsang_intensity", "satsang"],
-      ["sleep_hours", "sleep"],
-      ["chakra_struggle", "chakra"],
-      ["journal_details", "comment"]
-    ]) {
-      if (row[source] !== null && row[source] !== undefined) record[target] = row[source];
-    }
-    return record;
+  function toBase64(bytes) {
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary);
   }
 
-  function entryToRow(date, record) {
+  function fromBase64(value) {
+    return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+  }
+
+  function normalizedRecoveryKey(value) {
+    return value.trim().toUpperCase().replace(/[-\s]/g, "");
+  }
+
+  function generateRecoveryKey() {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return [...bytes].map((byte) => RECOVERY_ALPHABET[byte & 31]).join("").match(/.{4}/g).join("-");
+  }
+
+  async function deriveWrappingKey(secret, salt, iterations) {
+    const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", hash: "SHA-256", salt, iterations },
+      material,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"]
+    );
+  }
+
+  async function wrapMasterKey(key, secret) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const wrappingKey = await deriveWrappingKey(secret, salt, KDF_ITERATIONS);
+    const rawKey = new Uint8Array(await crypto.subtle.exportKey("raw", key));
+    let ciphertext;
+    try {
+      ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, wrappingKey, rawKey);
+    } finally {
+      rawKey.fill(0);
+    }
+    return {
+      ciphertext: toBase64(new Uint8Array(ciphertext)),
+      iv: toBase64(iv),
+      salt: toBase64(salt),
+      iterations: KDF_ITERATIONS
+    };
+  }
+
+  async function unwrapMasterKey(wrapped, secret) {
+    if (!wrapped?.ciphertext || !wrapped.iv || !wrapped.salt ||
+        !Number.isInteger(wrapped.iterations) || wrapped.iterations < 210000) {
+      throw new Error("Your encryption settings are incomplete or unsupported.");
+    }
+    const wrappingKey = await deriveWrappingKey(secret, fromBase64(wrapped.salt), wrapped.iterations);
+    try {
+      const rawKey = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: fromBase64(wrapped.iv) },
+        wrappingKey,
+        fromBase64(wrapped.ciphertext)
+      );
+      return crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, true, ["encrypt", "decrypt"]);
+    } catch {
+      throw new Error("That Recovery Key or password did not unlock your encryption key. Check it and try again.");
+    }
+  }
+
+  function passwordWrapFromProfile(profile) {
+    return {
+      ciphertext: profile.encrypted_master_key,
+      iv: profile.master_key_iv,
+      salt: profile.master_key_salt,
+      iterations: profile.master_key_iterations
+    };
+  }
+
+  function recoveryWrapFromProfile(profile) {
+    return {
+      ciphertext: profile.recovery_encrypted_master_key,
+      iv: profile.recovery_key_iv,
+      salt: profile.recovery_key_salt,
+      iterations: profile.recovery_key_iterations
+    };
+  }
+
+  function hasAnyEncryptionKeys(profile) {
+    return Boolean(profile && [
+      profile.encrypted_master_key, profile.master_key_iv, profile.master_key_salt,
+      profile.master_key_iterations, profile.recovery_encrypted_master_key, profile.recovery_key_iv,
+      profile.recovery_key_salt, profile.recovery_key_iterations, profile.encryption_version
+    ].some((value) => value !== null && value !== undefined));
+  }
+
+  function hasCompleteEncryptionKeys(profile) {
+    return Boolean(profile &&
+      profile.encryption_version === ENCRYPTION_VERSION &&
+      profile.encrypted_master_key && profile.master_key_iv && profile.master_key_salt &&
+      Number.isInteger(profile.master_key_iterations) && profile.master_key_iterations >= 210000 &&
+      profile.recovery_encrypted_master_key && profile.recovery_key_iv && profile.recovery_key_salt &&
+      Number.isInteger(profile.recovery_key_iterations) && profile.recovery_key_iterations >= 210000);
+  }
+
+  async function encryptEntry(date, record) {
+    if (!masterKey || !currentUser) throw new Error("Unlock your journal before saving entries.");
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const additionalData = new TextEncoder().encode(`${currentUser.id}:${date}`);
+    const payload = new TextEncoder().encode(JSON.stringify({ ...record, version: ENCRYPTION_VERSION }));
+    const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, masterKey, payload);
     return {
       user_id: currentUser.id,
       entry_date: date,
-      mood: record.grade,
-      work_intensity: record.work ?? null,
-      social_intensity: record.social ?? null,
-      chakra_struggle: record.chakra ?? null,
-      master_presence: record.master ?? null,
-      satsang_intensity: record.satsang ?? null,
-      sleep_hours: record.sleep ?? null,
-      journal_details: record.comment ?? null,
+      ciphertext: toBase64(new Uint8Array(ciphertext)),
+      iv: toBase64(iv),
+      encryption_version: ENCRYPTION_VERSION,
       updated_at: record.updatedAt || new Date().toISOString()
     };
+  }
+
+  async function decryptEntry(row) {
+    if (row.encryption_version !== ENCRYPTION_VERSION) {
+      throw new Error(`Entry ${row.entry_date} uses an unsupported encryption version.`);
+    }
+    const additionalData = new TextEncoder().encode(`${currentUser.id}:${row.entry_date}`);
+    let plaintext;
+    try {
+      plaintext = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: fromBase64(row.iv), additionalData },
+        masterKey,
+        fromBase64(row.ciphertext)
+      );
+    } catch {
+      throw new Error(`Entry ${row.entry_date} could not be authenticated or decrypted.`);
+    }
+    const payload = JSON.parse(new TextDecoder().decode(plaintext));
+    if (!payload || payload.version !== ENCRYPTION_VERSION || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new Error(`Entry ${row.entry_date} has an invalid encrypted payload.`);
+    }
+    const { version, ...record } = payload;
+    record.updatedAt = row.updated_at;
+    return record;
   }
 
   async function loadCloudEntries() {
     const { data, error } = await supabaseClient
       .from("entries")
-      .select("entry_date,mood,work_intensity,social_intensity,chakra_struggle,master_presence,satsang_intensity,sleep_hours,journal_details,updated_at")
+      .select("entry_date,ciphertext,iv,encryption_version,updated_at")
       .eq("user_id", currentUser.id);
     if (error) throw error;
-    entries = Object.fromEntries(data.map((row) => [row.entry_date, entryFromRow(row)]));
+    const decrypted = await Promise.all(data.map(async (row) => [row.entry_date, await decryptEntry(row)]));
+    entries = Object.fromEntries(decrypted);
     renderHome();
     renderData();
   }
 
   async function saveCloudEntries(records) {
-    const rows = Object.entries(records).map(([date, record]) => entryToRow(date, record));
+    const rows = await Promise.all(Object.entries(records).map(([date, record]) => encryptEntry(date, record)));
     if (!rows.length) return;
     const { error } = await supabaseClient.from("entries").upsert(rows, { onConflict: "user_id,entry_date" });
     if (error) throw error;
@@ -600,8 +700,8 @@ const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
   function showAccessScreen(screen) {
     for (const candidate of [
       elements.authScreen,
-      elements.pinScreen,
-      elements.pinSetupScreen,
+      elements.unlockScreen,
+      elements.recoverySetupScreen,
       elements.recoveryScreen
     ]) candidate.hidden = candidate !== screen;
     elements.appRoot.hidden = Boolean(screen);
@@ -612,60 +712,110 @@ const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
     element.dataset.error = String(isError);
   }
 
-  function validPin(pin) {
-    return /^\d{4,6}$/.test(pin);
-  }
-
-  async function hashPin(pin, userId) {
-    const bytes = new TextEncoder().encode(`${userId}:${pin}`);
-    const digest = await crypto.subtle.digest("SHA-256", bytes);
-    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  }
-
   async function readProfile(userId) {
     const { data, error } = await supabaseClient
       .from("profiles")
-      .select("id,pin_hash")
-      .eq("id", userId)
+      .select("user_id,encrypted_master_key,master_key_iv,master_key_salt,master_key_iterations,recovery_encrypted_master_key,recovery_key_iv,recovery_key_salt,recovery_key_iterations,encryption_version")
+      .eq("user_id", userId)
       .maybeSingle();
     if (error) throw error;
     return data;
   }
 
-  async function savePin(pin) {
-    const pinHash = await hashPin(pin, currentUser.id);
-    const { error } = await supabaseClient.from("profiles").upsert({
-      id: currentUser.id,
-      pin_hash: pinHash,
-      updated_at: new Date().toISOString()
-    });
-    if (error) throw error;
+  async function beginFirstTimeSetup(password, profile) {
+    if (hasAnyEncryptionKeys(profile)) {
+      throw new Error("Existing encryption settings were found but are incomplete; they were left unchanged.");
+    }
+    const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+    const recoveryKey = generateRecoveryKey();
+    const passwordWrap = await wrapMasterKey(key, password);
+    const recoveryWrap = await wrapMasterKey(key, normalizedRecoveryKey(recoveryKey));
+    pendingEncryptionSetup = { key, recoveryKey, passwordWrap, recoveryWrap, profileExists: Boolean(profile) };
+    elements.recoveryKeyDisplay.textContent = recoveryKey;
+    elements.recoveryAcknowledgement.checked = false;
+    setAccessStatus(elements.recoverySetupStatus, "");
+    showAccessScreen(elements.recoverySetupScreen);
   }
 
-  async function showSessionGate(user) {
-    currentUser = user;
-    elements.authEmail.value = user.email || "";
-    elements.pinEntry.value = "";
-    setAccessStatus(elements.pinStatus, "");
+  async function persistFirstTimeSetup() {
+    const pending = pendingEncryptionSetup;
+    if (!pending || !currentUser) throw new Error("The recovery-key setup has expired. Sign in again to restart it.");
+    const fields = {
+      encrypted_master_key: pending.passwordWrap.ciphertext,
+      master_key_iv: pending.passwordWrap.iv,
+      master_key_salt: pending.passwordWrap.salt,
+      master_key_iterations: pending.passwordWrap.iterations,
+      recovery_encrypted_master_key: pending.recoveryWrap.ciphertext,
+      recovery_key_iv: pending.recoveryWrap.iv,
+      recovery_key_salt: pending.recoveryWrap.salt,
+      recovery_key_iterations: pending.recoveryWrap.iterations,
+      encryption_version: ENCRYPTION_VERSION,
+      updated_at: new Date().toISOString()
+    };
+    if (pending.profileExists) {
+      const { data, error } = await supabaseClient.from("profiles")
+        .update(fields)
+        .eq("user_id", currentUser.id)
+        .is("encrypted_master_key", null)
+        .is("recovery_encrypted_master_key", null)
+        .select("user_id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("Encryption settings changed in another session. Reload and sign in again.");
+    } else {
+      const { error } = await supabaseClient.from("profiles").insert({ user_id: currentUser.id, ...fields });
+      if (error) throw error;
+    }
+    masterKey = pending.key;
+    pendingEncryptionSetup = null;
+    elements.recoveryKeyDisplay.textContent = "";
     try {
-      const profile = await readProfile(user.id);
-      if (!profile?.pin_hash) {
-        showAccessScreen(elements.pinSetupScreen);
-        elements.pinNew.focus();
+      await unlockJournal();
+    } catch (error) {
+      masterKey = null;
+      entries = {};
+      showAccessScreen(elements.unlockScreen);
+      setAccessStatus(elements.unlockStatus, `Encryption is set up, but your journal could not be loaded: ${error.message}`, true);
+    }
+  }
+
+  async function unlockWithPassword(password, statusElement) {
+    try {
+      const profile = await readProfile(currentUser.id);
+      if (!hasAnyEncryptionKeys(profile)) {
+        await beginFirstTimeSetup(password, profile);
         return;
       }
-      showAccessScreen(elements.pinScreen);
-      elements.pinEntry.focus();
+      if (!hasCompleteEncryptionKeys(profile)) {
+        throw new Error("Your encryption settings are incomplete or unsupported. No stored data was changed.");
+      }
+      masterKey = await unwrapMasterKey(passwordWrapFromProfile(profile), password);
+      await unlockJournal();
     } catch (error) {
-      showAccessScreen(elements.pinScreen);
-      setAccessStatus(elements.pinStatus, `Your security settings could not be loaded: ${error.message}`, true);
+      masterKey = null;
+      entries = {};
+      setAccessStatus(statusElement, `Your journal could not be unlocked: ${error.message}`, true);
+    }
+  }
+
+  async function showSessionGate(user, password) {
+    currentUser = user;
+    elements.authEmail.value = user.email || "";
+    masterKey = null;
+    entries = {};
+    if (password === undefined) {
+      setAccessStatus(elements.unlockStatus, "");
+      showAccessScreen(elements.unlockScreen);
+      elements.unlockPassword.focus();
+    } else {
+      await unlockWithPassword(password, elements.authStatus);
     }
   }
 
   async function unlockJournal() {
     await loadCloudEntries();
     showAccessScreen(null);
-    elements.pinEntry.value = "";
+    elements.unlockPassword.value = "";
     openView("home");
   }
 
@@ -705,11 +855,12 @@ const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
           options: { emailRedirectTo: `${window.location.origin}${window.location.pathname}` }
         })
         : await supabaseClient.auth.signInWithPassword({ email, password });
+      elements.authPassword.value = "";
       if (response.error) throw response.error;
       if (response.data.session && response.data.user) {
-        await showSessionGate(response.data.user);
+        await showSessionGate(response.data.user, password);
       } else {
-        setAccessStatus(elements.authStatus, "Check your email to confirm your account, then log in to create your PIN.");
+        setAccessStatus(elements.authStatus, "Check your email to confirm your account, then log in to set up your encryption and Recovery Key.");
         setAuthMode("login");
       }
     } catch (error) {
@@ -717,118 +868,87 @@ const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
     }
   }
 
-  async function handlePinSubmit(event) {
+  async function handleUnlockSubmit(event) {
     event.preventDefault();
-    const pin = elements.pinEntry.value;
-    if (!validPin(pin)) {
-      setAccessStatus(elements.pinStatus, "Enter a PIN with 4–6 digits.", true);
-      return;
-    }
-    setAccessStatus(elements.pinStatus, "");
-    try {
-      const profile = await readProfile(currentUser.id);
-      if (!profile?.pin_hash || await hashPin(pin, currentUser.id) !== profile.pin_hash) {
-        elements.pinEntry.value = "";
-        setAccessStatus(elements.pinStatus, "That PIN does not match. Try again.", true);
-        elements.pinEntry.focus();
-        return;
-      }
-      await unlockJournal();
-    } catch (error) {
-      setAccessStatus(elements.pinStatus, `Your journal could not be unlocked: ${error.message}`, true);
-    }
+    setAccessStatus(elements.unlockStatus, "");
+    await unlockWithPassword(elements.unlockPassword.value, elements.unlockStatus);
+    elements.unlockPassword.value = "";
   }
 
-  async function handlePinSetup(event) {
+  async function handleRecoverySetup(event) {
     event.preventDefault();
-    const pin = elements.pinNew.value;
-    if (!validPin(pin)) {
-      setAccessStatus(elements.pinSetupStatus, "Choose a PIN with 4–6 digits.", true);
-      return;
-    }
-    if (pin !== elements.pinConfirm.value) {
-      setAccessStatus(elements.pinSetupStatus, "Those PINs do not match. Please try again.", true);
-      elements.pinConfirm.focus();
-      return;
-    }
-    setAccessStatus(elements.pinSetupStatus, "");
-    try {
-      await savePin(pin);
-    } catch (error) {
-      setAccessStatus(elements.pinSetupStatus, `Your PIN could not be saved: ${error.message}`, true);
+    if (!elements.recoveryAcknowledgement.checked) {
+      setAccessStatus(elements.recoverySetupStatus, "Confirm that you saved your Recovery Key somewhere safe.", true);
       return;
     }
     try {
-      await unlockJournal();
+      await persistFirstTimeSetup();
     } catch (error) {
-      showAccessScreen(elements.pinScreen);
-      setAccessStatus(elements.pinStatus, `Your PIN is saved, but your journal could not be loaded: ${error.message}`, true);
+      setAccessStatus(elements.recoverySetupStatus, `Your encryption settings could not be saved: ${error.message}`, true);
     }
   }
 
   async function handleRecovery(event) {
     event.preventDefault();
-    const pin = elements.recoveryPin.value;
-    if (!validPin(pin)) {
-      setAccessStatus(elements.recoveryStatus, "Choose a PIN with 4–6 digits.", true);
+    const recoveryKey = normalizedRecoveryKey(elements.recoveryKeyInput.value);
+    const newPassword = elements.recoveryPassword.value;
+    if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{16}$/.test(recoveryKey)) {
+      setAccessStatus(elements.recoveryStatus, "Enter the 16-character Recovery Key. Hyphens and spaces are optional.", true);
       return;
     }
-    if (pin !== elements.recoveryPinConfirm.value) {
-      setAccessStatus(elements.recoveryStatus, "Those PINs do not match. Please try again.", true);
-      elements.recoveryPinConfirm.focus();
-      return;
-    }
+    elements.recoveryPassword.value = "";
+    elements.recoveryKeyInput.value = "";
     setAccessStatus(elements.recoveryStatus, "");
     try {
-      const { error } = await supabaseClient.auth.updateUser({ password: elements.recoveryPassword.value });
+      const profile = await readProfile(currentUser.id);
+      if (!hasCompleteEncryptionKeys(profile)) {
+        throw new Error("Your stored encryption settings are missing or unsupported. No stored data was changed.");
+      }
+      const recoveredMasterKey = await unwrapMasterKey(recoveryWrapFromProfile(profile), recoveryKey);
+      const newPasswordWrap = await wrapMasterKey(recoveredMasterKey, newPassword);
+      const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
       if (error) throw error;
       const { data, error: userError } = await supabaseClient.auth.getUser();
       if (userError) throw userError;
       currentUser = data.user;
-      await savePin(pin);
+      const { data: updatedProfile, error: profileError } = await supabaseClient.from("profiles").update({
+        encrypted_master_key: newPasswordWrap.ciphertext,
+        master_key_iv: newPasswordWrap.iv,
+        master_key_salt: newPasswordWrap.salt,
+        master_key_iterations: newPasswordWrap.iterations,
+        updated_at: new Date().toISOString()
+      }).eq("user_id", currentUser.id).select("user_id").maybeSingle();
+      if (profileError) throw profileError;
+      if (!updatedProfile) throw new Error("The password-wrapped key could not be saved.");
+      masterKey = recoveredMasterKey;
       recoveryActive = false;
+      try {
+        await unlockJournal();
+      } catch (error) {
+        masterKey = null;
+        entries = {};
+        setAccessStatus(elements.recoveryStatus, `Your key was rewrapped under the new password, but entries could not be loaded: ${error.message}`, true);
+      }
     } catch (error) {
-      setAccessStatus(elements.recoveryStatus, `Your account could not be updated: ${error.message}`, true);
-      return;
-    }
-    try {
-      await unlockJournal();
-    } catch (error) {
-      showAccessScreen(elements.pinScreen);
-      setAccessStatus(elements.pinStatus, `Your password and PIN are updated, but your journal could not be loaded: ${error.message}`, true);
+      masterKey = null;
+      setAccessStatus(elements.recoveryStatus, `Recovery could not be completed: ${error.message}`, true);
     }
   }
 
   async function logout() {
     if (!supabaseClient) return;
+    masterKey = null;
+    pendingEncryptionSetup = null;
+    entries = {};
     const { error } = await supabaseClient.auth.signOut();
     if (error) {
-      if (elements.appRoot.hidden) setAccessStatus(elements.pinStatus, `Log out failed: ${error.message}`, true);
+      if (elements.appRoot.hidden) setAccessStatus(elements.unlockStatus, `Log out failed: ${error.message}`, true);
       else setStatus(`Log out failed: ${error.message}`, true);
+      showAccessScreen(elements.unlockScreen);
       return;
     }
     currentUser = null;
-    entries = {};
     showAccessScreen(elements.authScreen);
-  }
-
-  function renderPinPad() {
-    const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "clear", "0", "backspace"];
-    elements.pinPad.replaceChildren();
-    for (const key of keys) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "pin-key";
-      button.textContent = key === "clear" ? "Clear" : key === "backspace" ? "⌫" : key;
-      button.setAttribute("aria-label", key === "clear" ? "Clear PIN" : key === "backspace" ? "Delete last digit" : key);
-      button.addEventListener("click", () => {
-        if (key === "clear") elements.pinEntry.value = "";
-        else if (key === "backspace") elements.pinEntry.value = elements.pinEntry.value.slice(0, -1);
-        else if (elements.pinEntry.value.length < 6) elements.pinEntry.value += key;
-        elements.pinEntry.focus();
-      });
-      elements.pinPad.append(button);
-    }
   }
 
   function exportBackup() {
@@ -882,7 +1002,6 @@ const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
   function initialize() {
     renderMoodOptions();
     renderMetricOptions();
-    renderPinPad();
     setAuthMode("login");
 
     document.querySelectorAll("[data-view]").forEach((button) => {
@@ -968,34 +1087,30 @@ const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
         setAccessStatus(elements.authStatus, error.message, true);
       }
     });
-    elements.forgotPin.addEventListener("click", async () => {
-      try {
-        await sendPasswordReset(elements.authEmail.value, elements.pinStatus);
-      } catch (error) {
-        setAccessStatus(elements.pinStatus, error.message, true);
-      }
-    });
-    elements.pinForm.addEventListener("submit", handlePinSubmit);
-    elements.pinSetupForm.addEventListener("submit", handlePinSetup);
+    elements.unlockForm.addEventListener("submit", handleUnlockSubmit);
+    elements.recoverySetupForm.addEventListener("submit", handleRecoverySetup);
     elements.recoveryForm.addEventListener("submit", handleRecovery);
     elements.logoutButton.addEventListener("click", logout);
     elements.lockedLogout.addEventListener("click", logout);
-    elements.pinEntry.addEventListener("input", () => {
-      elements.pinEntry.value = elements.pinEntry.value.replace(/\D/g, "").slice(0, 6);
+    elements.copyRecoveryKey.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(elements.recoveryKeyDisplay.textContent);
+        setAccessStatus(elements.recoverySetupStatus, "Recovery Key copied.");
+      } catch (error) {
+        setAccessStatus(elements.recoverySetupStatus, `Recovery Key could not be copied: ${error.message}`, true);
+      }
     });
-    for (const input of [elements.pinNew, elements.pinConfirm, elements.recoveryPin, elements.recoveryPinConfirm]) {
-      input.addEventListener("input", () => {
-        input.value = input.value.replace(/\D/g, "").slice(0, 6);
-      });
-    }
 
     if (!supabaseClient || SUPABASE_URL.includes("YOUR_PROJECT_ID") || SUPABASE_ANON_KEY.includes("YOUR_")) {
       showAccessScreen(elements.authScreen);
       setAccessStatus(elements.authStatus, "Add your Supabase project URL and publishable/anon key at the top of app.js to enable sign-in.", true);
     } else {
+      showAccessScreen(elements.authScreen);
       supabaseClient.auth.onAuthStateChange((event, session) => {
         if (event === "PASSWORD_RECOVERY" && session?.user) {
           currentUser = session.user;
+          masterKey = null;
+          entries = {};
           recoveryActive = true;
           showAccessScreen(elements.recoveryScreen);
           elements.recoveryPassword.focus();
@@ -1003,18 +1118,21 @@ const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
           void showSessionGate(session.user);
         } else if (event === "SIGNED_OUT") {
           currentUser = null;
+          masterKey = null;
+          pendingEncryptionSetup = null;
+          recoveryActive = false;
           entries = {};
           showAccessScreen(elements.authScreen);
         }
       });
-      showAccessScreen(elements.authScreen);
     }
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden" && currentUser && !elements.appRoot.hidden) {
+        masterKey = null;
         entries = {};
-        elements.pinEntry.value = "";
-        setAccessStatus(elements.pinStatus, "");
-        showAccessScreen(elements.pinScreen);
+        elements.unlockPassword.value = "";
+        setAccessStatus(elements.unlockStatus, "");
+        showAccessScreen(elements.unlockScreen);
       }
     });
 
