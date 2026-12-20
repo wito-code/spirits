@@ -28,35 +28,36 @@
       </div>
     </section>
 
-    <section class="access-screen" id="pin-screen" aria-labelledby="pin-title" hidden>
+    <section class="access-screen" id="unlock-screen" aria-labelledby="unlock-title" hidden>
       <div class="access-card">
         <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
         <p class="eyebrow">YOUR JOURNAL IS LOCKED</p>
-        <h1 id="pin-title">A moment <em>for you.</em></h1>
-        <p class="access-intro">Enter your PIN to unlock your private journal.</p>
-        <form id="pin-form" class="access-form">
-          <label class="field"><span>4–6 digit PIN</span><input id="pin-entry" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="one-time-code" required></label>
-          <div class="pin-pad" id="pin-pad" aria-label="Numeric PIN keypad"></div>
+        <h1 id="unlock-title">A moment <em>for you.</em></h1>
+        <p class="access-intro">Enter your account password to decrypt your journal on this device. Your password is never stored by Spirits.</p>
+        <form id="unlock-form" class="access-form">
+          <label class="field"><span>Account password</span><input id="unlock-password" type="password" autocomplete="current-password" required></label>
           <button class="button button-primary access-submit" type="submit">Unlock journal</button>
         </form>
-        <button class="text-button access-link" id="forgot-pin" type="button">Forgot PIN?</button>
         <button class="text-button access-link" id="locked-logout" type="button">Log out</button>
-        <p class="access-status" id="pin-status" role="status" aria-live="polite"></p>
+        <p class="access-status" id="unlock-status" role="status" aria-live="polite"></p>
       </div>
     </section>
 
-    <section class="access-screen" id="pin-setup-screen" aria-labelledby="pin-setup-title" hidden>
+    <section class="access-screen" id="recovery-setup-screen" aria-labelledby="recovery-setup-title" hidden>
       <div class="access-card">
         <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
-        <p class="eyebrow">ONE LAST STEP</p>
-        <h1 id="pin-setup-title">Choose your <em>PIN.</em></h1>
-        <p class="access-intro">Create a 4–6 digit PIN to protect your journal whenever you open Spirits.</p>
-        <form id="pin-setup-form" class="access-form">
-          <label class="field"><span>New PIN</span><input id="pin-new" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" required></label>
-          <label class="field"><span>Confirm PIN</span><input id="pin-confirm" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" required></label>
-          <button class="button button-primary access-submit" type="submit">Save PIN</button>
+        <p class="eyebrow">IMPORTANT — SAVE THIS KEY</p>
+        <h1 id="recovery-setup-title">Your recovery <em>key.</em></h1>
+        <p class="recovery-important"><strong>IMPORTANT READ</strong><br>
+          All information you enter into the spirits app is encrypted - only you can ever access it. The Recovery Key below is the only way to gain access to it if you ever forget your password (or pin). Save it somewhere where it will not be lost (ex. in an email sent to yourself). If you ever lose it, and forget your password (or pin), you will not be able to access your entries, and even the admin will not be able to help.
+        </p>
+        <p class="recovery-key" id="recovery-key-display" aria-label="Recovery Key"></p>
+        <button class="button button-secondary recovery-copy" id="copy-recovery-key" type="button">Copy Recovery Key</button>
+        <form id="recovery-setup-form" class="access-form">
+          <label class="recovery-acknowledgement"><input id="recovery-acknowledgement" type="checkbox" required><span>I saved my recovery key somewhere safe</span></label>
+          <button class="button button-primary access-submit" type="submit">Continue to my journal</button>
         </form>
-        <p class="access-status" id="pin-setup-status" role="status" aria-live="polite"></p>
+        <p class="access-status" id="recovery-setup-status" role="status" aria-live="polite"></p>
       </div>
     </section>
 
@@ -64,12 +65,12 @@
       <div class="access-card">
         <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
         <p class="eyebrow">ACCOUNT RECOVERY</p>
-        <h1 id="recovery-title">Start <em>fresh.</em></h1>
-        <p class="access-intro">Choose a new password and a new 4–6 digit PIN for your journal.</p>
+        <h1 id="recovery-title">Unlock your <em>journal.</em></h1>
+        <p class="access-intro">Use your Recovery Key to unlock your existing entries, then choose a new account password.</p>
+        <p class="recovery-warning">If you lose both your account password and Recovery Key, your old encrypted entries are permanently unrecoverable. Spirits and its administrators cannot restore them.</p>
         <form id="recovery-form" class="access-form">
           <label class="field"><span>New password</span><input id="recovery-password" type="password" autocomplete="new-password" minlength="8" required></label>
-          <label class="field"><span>New PIN</span><input id="recovery-pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" required></label>
-          <label class="field"><span>Confirm PIN</span><input id="recovery-pin-confirm" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" required></label>
+          <label class="field"><span>Recovery Key</span><input id="recovery-key-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
           <button class="button button-primary access-submit" type="submit">Update and unlock</button>
         </form>
         <p class="access-status" id="recovery-status" role="status" aria-live="polite"></p>
@@ -163,7 +164,7 @@
               </div>
             </details>
             <div class="form-footer">
-              <p>Your check-in is saved securely to your account.</p>
+              <p>Your check-in is encrypted on this device before it syncs.</p>
               <button class="button button-primary save-button" type="submit"><span id="save-button-label">Save today</span><span aria-hidden="true">↗</span></button>
             </div>
           </form>
@@ -198,7 +199,7 @@
             <div class="legend" id="mood-legend"></div>
           </section>
           <section class="data-bottom">
-            <div class="data-bottom-copy"><p class="card-kicker">YOUR DATA, YOURS</p><h2>Private by nature.</h2><p>Your journal is synced securely to your account. Keep a JSON backup somewhere safe.</p></div>
+            <div class="data-bottom-copy"><p class="card-kicker">YOUR DATA, YOURS</p><h2>Private by nature.</h2><p>Your journal is encrypted on your device before it syncs. Keep your Recovery Key and any JSON backup somewhere safe.</p></div>
             <div class="backup-actions">
               <button class="button button-secondary" id="export-button" type="button"><span aria-hidden="true">↓</span> Export backup</button>
               <button class="button button-outline" id="import-button" type="button"><span aria-hidden="true">↑</span> Import backup</button>
