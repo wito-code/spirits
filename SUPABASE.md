@@ -2,7 +2,7 @@
 
 ## Database
 
-**Clean-slate setup:** this script permanently drops the existing `entries` and `profiles` tables and their data. It does not migrate legacy plaintext entries. Run it in the Supabase SQL Editor before deploying this version.
+**First-time setup only:** this script permanently drops existing `entries` and `profiles` tables and their data. Do not run it against an existing installation. This feature uses the existing table structure and requires no SQL migration.
 
 ```sql
 drop table if exists public.entries cascade;
@@ -68,12 +68,12 @@ grant select, insert, update, delete on public.profiles to authenticated;
 grant select, insert, update, delete on public.entries to authenticated;
 ```
 
-The browser stores only AES-GCM-wrapped Master Keys in `profiles`; entries contain encrypted JSON ciphertext, an IV, and an encryption version. The password and Recovery Key wraps use separate random salts and IVs with PBKDF2-SHA-256 (310,000 iterations). The app never sends readable journal values to Supabase. Keep `encryption_version` and the payload's JSON `version` when evolving formats.
+The browser stores only AES-GCM-wrapped Master Keys in `profiles`; entries contain encrypted JSON ciphertext, an IV, and an encryption version. The password and Recovery Key wraps use separate random salts and IVs with PBKDF2-SHA-256 (310,000 iterations). The app never sends readable journal values or field definitions to Supabase. The encrypted field schema uses `entries.entry_date = '0001-01-01'`; this requires no database schema or SQL migration. Keep `encryption_version` and the payload's JSON `version` when evolving formats.
 
 ## App configuration
 
-Keep the project's URL and publishable key (or legacy anon key) in `SUPABASE_URL` and `SUPABASE_ANON_KEY` at the top of `app.js`. Never put a `service_role` key in the browser app. In **Authentication → URL Configuration**, set the Site URL to `https://wito-code.github.io/spirits/` and add that same URL to the allowed redirect URLs so email confirmation and password recovery return to Spirits. The app's `emailRedirectTo` and password-reset `redirectTo` remain the current page URL (`https://wito-code.github.io/spirits/` when hosted on GitHub Pages).
+Keep the project's URL and publishable key (or legacy anon key) in `SUPABASE_URL` and `SUPABASE_ANON_KEY` at the top of `app.js`. Never put a `service_role` key in the browser app. In **Authentication → URL Configuration**, set the Site URL to `https://wito-code.github.io/spirits/` and add that same URL to the allowed redirect URLs so email confirmation and password recovery return to Spirits. The app uses that exact URL for `emailRedirectTo` and password-reset `redirectTo`.
 
-Email/password sessions persist in the browser and refresh automatically. A password is required to decrypt the Master Key after a fresh session; the Recovery Key can unlock it after a password reset and re-wrap it under the new password. Losing both permanently prevents access to encrypted entries. JSON export/import remains available as a portable, readable backup.
+Email/password sessions persist in the browser and refresh automatically. On a trusted device, a device-only PIN unlocks a locally encrypted copy of the Master Key; the PIN is never stored in plaintext or sent to Supabase. Locking clears decrypted journal data and the in-memory key, while logout removes the trusted-device PIN wrapper. New devices and failed PIN unlocks fall back to the account password; the Recovery Key can unlock the Master Key after a password reset and re-wrap it under the new password. The cloud-stored Master Key remains protected by the high-iteration password and Recovery Key wraps in `profiles`.
 
-There is no PIN-only unlock: a short PIN is not used as the cryptographic secret protecting the cloud-stored Master Key.
+Use `https://wito-code.github.io/spirits/` as the Site URL and allowed redirect URL in Supabase Authentication settings. The app uses that exact URL for email confirmation and password recovery redirects.

@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "spirits-shell-v4";
+const CACHE_NAME = "spirits-shell-v5";
 const APP_SHELL = ["./", "./index.html", "./style.css", "./app.js", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
