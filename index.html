@@ -152,15 +152,8 @@
               </summary>
               <div class="details-content">
                 <p class="details-intro">Patterns can be helpful. Add anything that feels worth remembering.</p>
-                <div class="field-grid">
-                  <label class="field"><span>Work intensity</span><select name="work"><option value="">Not noted</option><option value="1">1 · Very light</option><option value="2">2 · Light</option><option value="3">3 · Medium</option><option value="4">4 · Intense</option><option value="5">5 · Very intense</option></select></label>
-                  <label class="field"><span>Social intensity</span><select name="social"><option value="">Not noted</option><option value="1">1 · Very light</option><option value="2">2 · Light</option><option value="3">3 · Medium</option><option value="4">4 · Intense</option><option value="5">5 · Very intense</option></select></label>
-                  <label class="field"><span>Second chakra struggle</span><select name="chakra"><option value="">Not noted</option><option value="yes">Yes</option><option value="no">No</option></select></label>
-                  <label class="field"><span>Master presence</span><select name="master"><option value="">Not noted</option><option value="1">1 · A little</option><option value="2">2</option><option value="3">3 · Present</option><option value="4">4</option><option value="5">5 · Very present</option></select></label>
-                  <label class="field"><span>Satsang intensity</span><select name="satsang"><option value="">Not noted</option><option value="1">1 · Very light</option><option value="2">2 · Light</option><option value="3">3 · Medium</option><option value="4">4 · Intense</option><option value="5">5 · Very intense</option></select></label>
-                  <label class="field"><span>Hours of sleep</span><select name="sleep"><option value="">Not noted</option><option value="3">3 hours</option><option value="4">4 hours</option><option value="5">5 hours</option><option value="6">6 hours</option><option value="7">7 hours</option><option value="7.5">7.5 hours</option><option value="9">9 hours</option></select></label>
-                  <label class="field field-wide"><span>A note to your future self</span><textarea name="comment" rows="3" maxlength="1000" placeholder="Anything you’d like to remember…"></textarea></label>
-                </div>
+                <div class="field-grid" id="daily-fields"></div>
+                <button class="button button-outline modify-fields-button" id="modify-fields-button" type="button">Modify or add fields</button>
               </div>
             </details>
             <div class="form-footer">
@@ -199,14 +192,8 @@
             <div class="legend" id="mood-legend"></div>
           </section>
           <section class="data-bottom">
-            <div class="data-bottom-copy"><p class="card-kicker">YOUR DATA, YOURS</p><h2>Private by nature.</h2><p>Your journal is encrypted on your device before it syncs. Keep your Recovery Key and any JSON backup somewhere safe.</p></div>
-            <div class="backup-actions">
-              <button class="button button-secondary" id="export-button" type="button"><span aria-hidden="true">↓</span> Export backup</button>
-              <button class="button button-outline" id="import-button" type="button"><span aria-hidden="true">↑</span> Import backup</button>
-              <input id="import-file" type="file" accept="application/json,.json" hidden>
-            </div>
+            <div class="data-bottom-copy"><p class="card-kicker">YOUR DATA, YOURS</p><h2>Private by nature.</h2><p>Your journal is encrypted on your device before it syncs. Your entries stay securely synced across your devices.</p></div>
           </section>
-          <p class="status-message" id="backup-status" role="status" aria-live="polite"></p>
         </section>
 
         <section class="view" id="analysis-view" aria-labelledby="analysis-title" hidden>
@@ -232,6 +219,7 @@
               <aside class="metric-panel">
                 <p class="card-kicker">COMPARE</p>
                 <h2>Show me</h2>
+                <button class="icon-button meta-eye-button" id="analysis-meta-eye" type="button" aria-label="Show hidden fields" title="Show hidden fields">◉</button>
                 <div id="metric-options" class="metric-options"></div>
               </aside>
               <div class="chart-panel">
@@ -247,6 +235,47 @@
       </main>
       <footer class="site-footer"><span>spirits<span class="brand-period">.</span></span><span>A gentle practice of noticing.</span></footer>
     </div>
+    <dialog class="setup-dialog" id="fields-dialog" aria-labelledby="fields-dialog-title">
+      <div class="dialog-heading">
+        <div><p class="card-kicker">YOUR DAILY CHECK-IN</p><h2 id="fields-dialog-title">Modify or add fields</h2></div>
+        <button class="icon-button" id="close-fields-dialog" type="button" aria-label="Close">×</button>
+      </div>
+      <section id="field-list-view">
+        <p class="dialog-intro">Choose what you want to notice. Changes are encrypted before they sync.</p>
+        <div class="configured-fields" id="configured-fields"></div>
+        <button class="button button-primary add-field-button" id="add-field-button" type="button">＋ Add new field</button>
+      </section>
+      <form id="field-editor" hidden>
+        <div class="editor-heading"><button class="back-link" id="back-to-fields" type="button">← All fields</button><span class="optional-tag" id="field-type-badge"></span></div>
+        <label class="field"><span>Field type</span><select id="field-type" required><option value="scale">Scale (0–9)</option><option value="yesno">Yes / No</option><option value="text">Text</option></select></label>
+        <label class="field editor-title-field"><span>Title or question</span><input id="field-title" type="text" maxlength="80" required></label>
+        <div class="field-options" id="field-options"></div>
+        <p class="field-error" id="field-editor-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button class="button button-primary" type="submit" id="save-field-button">Save field</button>
+          <button class="button button-outline" id="cancel-field-button" type="button">Cancel</button>
+        </div>
+      </form>
+      <p class="status-message" id="field-status" role="status" aria-live="polite"></p>
+    </dialog>
+    <dialog class="confirm-dialog" id="delete-field-dialog" aria-labelledby="delete-field-title">
+      <h2 id="delete-field-title">Remove field from daily logs?</h2>
+      <p>This field will be removed from future daily logs. All previously recorded data remains intact and viewable in Detailed Analysis.</p>
+      <div class="dialog-actions">
+        <button class="button button-primary" id="confirm-remove-field" type="button">Remove from form</button>
+        <button class="button button-outline" id="cancel-remove-field" type="button">Cancel</button>
+      </div>
+    </dialog>
+    <dialog class="confirm-dialog" id="delete-data-dialog" aria-labelledby="delete-data-title">
+      <h2 id="delete-data-title">Delete data permanently?</h2>
+      <p>Are you sure you want to remove this data? Removing this data will remove it permanently and you will never be able to access it again.</p>
+      <label class="recovery-acknowledgement"><input id="confirm-delete-data-checkbox" type="checkbox" required><span>I am aware removing this data entry removes it permanently</span></label>
+      <p class="field-error" id="delete-data-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button button-primary" id="confirm-delete-data" type="button" disabled>Delete</button>
+        <button class="button button-outline" id="cancel-delete-data" type="button">Cancel</button>
+      </div>
+    </dialog>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="app.js" defer></script>
   </body>
