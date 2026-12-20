@@ -1,7 +1,7 @@
 "use strict";
 
-const SUPABASE_URL = "https://YOUR_PROJECT_ID.supabase.co";
-const SUPABASE_ANON_KEY = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY";
+const SUPABASE_URL = "https://ppvkhjmagdjnecvrjtjv.supabase.c";
+const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
 
 (() => {
   const supabaseClient = window.supabase?.createClient(
