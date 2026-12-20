@@ -11,7 +11,72 @@
     <link rel="stylesheet" href="style.css">
   </head>
   <body>
-    <div class="app-shell">
+    <section class="access-screen" id="auth-screen" aria-labelledby="access-title">
+      <div class="access-card">
+        <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
+        <p class="eyebrow">A PRIVATE PLACE TO CHECK IN</p>
+        <h1 id="access-title">Welcome <em>back.</em></h1>
+        <p class="access-intro">Sign in to keep your journal safely synced across your devices.</p>
+        <form id="auth-form" class="access-form">
+          <label class="field"><span>Email</span><input id="auth-email" name="email" type="email" autocomplete="email" required></label>
+          <label class="field"><span>Password</span><input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="8" required></label>
+          <button class="button button-primary access-submit" id="auth-submit" type="submit">Log in</button>
+        </form>
+        <p class="access-switch"><span id="auth-switch-copy">New to Spirits?</span> <button class="text-button" id="auth-switch" type="button">Create an account</button></p>
+        <button class="text-button" id="forgot-password" type="button">Forgot password?</button>
+        <p class="access-status" id="auth-status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="access-screen" id="pin-screen" aria-labelledby="pin-title" hidden>
+      <div class="access-card">
+        <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
+        <p class="eyebrow">YOUR JOURNAL IS LOCKED</p>
+        <h1 id="pin-title">A moment <em>for you.</em></h1>
+        <p class="access-intro">Enter your PIN to unlock your private journal.</p>
+        <form id="pin-form" class="access-form">
+          <label class="field"><span>4–6 digit PIN</span><input id="pin-entry" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="one-time-code" required></label>
+          <div class="pin-pad" id="pin-pad" aria-label="Numeric PIN keypad"></div>
+          <button class="button button-primary access-submit" type="submit">Unlock journal</button>
+        </form>
+        <button class="text-button access-link" id="forgot-pin" type="button">Forgot PIN?</button>
+        <button class="text-button access-link" id="locked-logout" type="button">Log out</button>
+        <p class="access-status" id="pin-status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="access-screen" id="pin-setup-screen" aria-labelledby="pin-setup-title" hidden>
+      <div class="access-card">
+        <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
+        <p class="eyebrow">ONE LAST STEP</p>
+        <h1 id="pin-setup-title">Choose your <em>PIN.</em></h1>
+        <p class="access-intro">Create a 4–6 digit PIN to protect your journal whenever you open Spirits.</p>
+        <form id="pin-setup-form" class="access-form">
+          <label class="field"><span>New PIN</span><input id="pin-new" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" required></label>
+          <label class="field"><span>Confirm PIN</span><input id="pin-confirm" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" required></label>
+          <button class="button button-primary access-submit" type="submit">Save PIN</button>
+        </form>
+        <p class="access-status" id="pin-setup-status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="access-screen" id="recovery-screen" aria-labelledby="recovery-title" hidden>
+      <div class="access-card">
+        <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
+        <p class="eyebrow">ACCOUNT RECOVERY</p>
+        <h1 id="recovery-title">Start <em>fresh.</em></h1>
+        <p class="access-intro">Choose a new password and a new 4–6 digit PIN for your journal.</p>
+        <form id="recovery-form" class="access-form">
+          <label class="field"><span>New password</span><input id="recovery-password" type="password" autocomplete="new-password" minlength="8" required></label>
+          <label class="field"><span>New PIN</span><input id="recovery-pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" required></label>
+          <label class="field"><span>Confirm PIN</span><input id="recovery-pin-confirm" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" required></label>
+          <button class="button button-primary access-submit" type="submit">Update and unlock</button>
+        </form>
+        <p class="access-status" id="recovery-status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <div class="app-shell" id="app-root" hidden>
       <header class="topbar">
         <button class="brand" type="button" data-view="home" aria-label="Spirits home">
           <span class="brand-mark" aria-hidden="true">s</span>
@@ -19,6 +84,8 @@
         </button>
         <div class="topbar-actions">
           <span class="privacy-note"><span class="privacy-dot"></span> Just for you</span>
+          <span class="app-status" id="app-status" role="status" aria-live="polite" hidden></span>
+          <button class="text-button logout-button" id="logout-button" type="button">Log out</button>
           <button class="icon-button" id="install-button" type="button" hidden aria-label="Install Spirits" title="Install app">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>
           </button>
@@ -96,7 +163,7 @@
               </div>
             </details>
             <div class="form-footer">
-              <p>Your check-in is saved only on this device.</p>
+              <p>Your check-in is saved securely to your account.</p>
               <button class="button button-primary save-button" type="submit"><span id="save-button-label">Save today</span><span aria-hidden="true">↗</span></button>
             </div>
           </form>
@@ -131,7 +198,7 @@
             <div class="legend" id="mood-legend"></div>
           </section>
           <section class="data-bottom">
-            <div class="data-bottom-copy"><p class="card-kicker">YOUR DATA, YOURS</p><h2>Private by nature.</h2><p>Your journal lives in this browser. Keep a backup somewhere safe.</p></div>
+            <div class="data-bottom-copy"><p class="card-kicker">YOUR DATA, YOURS</p><h2>Private by nature.</h2><p>Your journal is synced securely to your account. Keep a JSON backup somewhere safe.</p></div>
             <div class="backup-actions">
               <button class="button button-secondary" id="export-button" type="button"><span aria-hidden="true">↓</span> Export backup</button>
               <button class="button button-outline" id="import-button" type="button"><span aria-hidden="true">↑</span> Import backup</button>
@@ -179,6 +246,7 @@
       </main>
       <footer class="site-footer"><span>spirits<span class="brand-period">.</span></span><span>A gentle practice of noticing.</span></footer>
     </div>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="app.js" defer></script>
   </body>
 </html>

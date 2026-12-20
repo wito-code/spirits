@@ -20,6 +20,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; min-width: 320px; background: var(--paper); color: var(--ink); }
 button, input, select, textarea { font: inherit; }
 button { color: inherit; }
@@ -177,7 +178,28 @@ h1, h2, .brand, .today-number { font-family: "Manrope", "Segoe UI", sans-serif; 
 .chart-empty { display: grid; place-items: center; height: 220px; padding: 20px; color: #92988d; font-size: 12px; text-align: center; }
 .site-footer { display: flex; justify-content: space-between; padding: 20px 0 max(20px, env(safe-area-inset-bottom)); border-top: 1px solid rgba(57,70,56,.09); color: #a0a49b; font-size: 10px; }
 .site-footer > span:first-child { color: #75816f; font: 800 11px "Manrope", sans-serif; letter-spacing: -.3px; }
-
+.access-screen { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; overflow-y: auto; padding: max(24px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom)); background: var(--paper); }
+.access-card { width: min(100%, 420px); padding: 28px; border: 1px solid #e8e8de; border-radius: 22px; background: var(--white); box-shadow: var(--shadow); }
+.access-brand { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 36px; color: var(--ink); font: 800 21px/1 "Manrope", sans-serif; letter-spacing: -.9px; text-decoration: none; }
+.access-card h1 { margin: 12px 0 9px; font-size: clamp(36px, 9vw, 48px); line-height: 1.05; letter-spacing: -2px; }
+.access-card h1 em { color: var(--green); font-family: Georgia, serif; font-weight: 400; }
+.access-intro { margin: 0 0 22px; color: #757d73; font-size: 13px; line-height: 1.65; }
+.access-form { display: grid; gap: 14px; }
+.access-form .field input { width: 100%; min-height: 45px; padding: 0 12px; border: 1px solid #e4e6dc; border-radius: 10px; background: #fbfbf7; color: #3c493d; font-size: 14px; font-weight: 400; }
+.access-form .field input:focus { border-color: #9aaa8e; }
+.access-submit { width: 100%; min-height: 48px; margin-top: 3px; }
+.access-switch { margin: 18px 0 12px; color: #858b81; font-size: 12px; }
+.text-button { padding: 0; border: 0; background: transparent; color: var(--green-dark); font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.access-link { display: block; margin-top: 14px; }
+.access-status { min-height: 18px; margin: 14px 0 0; color: #54724c; font-size: 12px; line-height: 1.5; }
+.access-status[data-error="true"] { color: #a74742; }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pin-key { min-height: 46px; border: 1px solid #e7e8df; border-radius: 11px; background: #fbfbf7; color: #435143; font-size: 16px; cursor: pointer; }
+.pin-key:hover { background: #f0f2e9; }
+.logout-button { white-space: nowrap; }
+.app-status { max-width: 260px; color: #54724c; font-size: 10px; line-height: 1.35; }
+.app-status[data-error="true"] { color: #a74742; }
+.app-shell { display: flex; }
 @media (min-width: 900px) {
   .data-heading { display: grid; grid-template-columns: 1fr auto; align-items: end; }
   .data-heading .back-link, .data-heading .eyebrow, .data-heading h1, .data-heading .page-intro { grid-column: 1; }
@@ -232,6 +254,10 @@ h1, h2, .brand, .today-number { font-family: "Manrope", "Segoe UI", sans-serif; 
   .summary-chip { padding: 8px 9px; }
   .legend { gap: 9px; }
   .legend-item { font-size: 8px; }
+  .access-card { padding: 23px 20px; }
+  .access-brand { margin-bottom: 28px; }
+  .logout-button { font-size: 10px; }
+  .app-status { max-width: 125px; font-size: 9px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

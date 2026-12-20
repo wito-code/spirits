@@ -1,7 +1,14 @@
 "use strict";
 
+const SUPABASE_URL = "https://YOUR_PROJECT_ID.supabase.co";
+const SUPABASE_ANON_KEY = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY";
+
 (() => {
-  const STORAGE_KEY = "spirits.entries.v1";
+  const supabaseClient = window.supabase?.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY,
+    { auth: { persistSession: true, autoRefreshToken: true } }
+  );
   const MOODS = [
     { grade: 6, name: "Bliss", color: "#d4ad59", symbol: "✦", symbolColor: "#fffaf0" },
     { grade: 5, name: "Peace", color: "#81a47b", symbol: "◡", symbolColor: "#fff" },
@@ -51,10 +58,43 @@
     chartHeading: document.querySelector("#chart-heading"),
     chartEntryCount: document.querySelector("#chart-entry-count"),
     chartLegend: document.querySelector("#chart-legend"),
-    analysisStats: document.querySelector("#analysis-stats")
+    analysisStats: document.querySelector("#analysis-stats"),
+    appStatus: document.querySelector("#app-status"),
+    appRoot: document.querySelector("#app-root"),
+    authScreen: document.querySelector("#auth-screen"),
+    authForm: document.querySelector("#auth-form"),
+    authEmail: document.querySelector("#auth-email"),
+    authPassword: document.querySelector("#auth-password"),
+    authSubmit: document.querySelector("#auth-submit"),
+    authSwitch: document.querySelector("#auth-switch"),
+    authSwitchCopy: document.querySelector("#auth-switch-copy"),
+    authStatus: document.querySelector("#auth-status"),
+    forgotPassword: document.querySelector("#forgot-password"),
+    pinScreen: document.querySelector("#pin-screen"),
+    pinForm: document.querySelector("#pin-form"),
+    pinEntry: document.querySelector("#pin-entry"),
+    pinPad: document.querySelector("#pin-pad"),
+    pinStatus: document.querySelector("#pin-status"),
+    forgotPin: document.querySelector("#forgot-pin"),
+    pinSetupScreen: document.querySelector("#pin-setup-screen"),
+    pinSetupForm: document.querySelector("#pin-setup-form"),
+    pinNew: document.querySelector("#pin-new"),
+    pinConfirm: document.querySelector("#pin-confirm"),
+    pinSetupStatus: document.querySelector("#pin-setup-status"),
+    recoveryScreen: document.querySelector("#recovery-screen"),
+    recoveryForm: document.querySelector("#recovery-form"),
+    recoveryPassword: document.querySelector("#recovery-password"),
+    recoveryPin: document.querySelector("#recovery-pin"),
+    recoveryPinConfirm: document.querySelector("#recovery-pin-confirm"),
+    recoveryStatus: document.querySelector("#recovery-status"),
+    logoutButton: document.querySelector("#logout-button"),
+    lockedLogout: document.querySelector("#locked-logout")
   };
 
-  let entries = loadEntries();
+  let entries = {};
+  let currentUser = null;
+  let authMode = "login";
+  let recoveryActive = false;
   let selectedGrade = null;
   let calendarMode = "month";
   let calendarAnchor = startOfMonth(dayForEntry());
@@ -92,21 +132,6 @@
     return MOODS.find((mood) => mood.grade === Number(grade));
   }
 
-  function loadEntries() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) return {};
-      const parsed = JSON.parse(saved);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        throw new Error("Saved journal data is not in the expected format.");
-      }
-      return sanitizeEntries(parsed);
-    } catch (error) {
-      window.setTimeout(() => setStatus(`Your saved journal could not be loaded: ${error.message}`, true), 0);
-      return {};
-    }
-  }
-
   function sanitizeEntries(input) {
     const cleaned = {};
     for (const [date, source] of Object.entries(input)) {
@@ -132,19 +157,69 @@
     return cleaned;
   }
 
-  function persistEntries() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
-      return true;
-    } catch (error) {
-      setStatus(`Your changes could not be saved on this device: ${error.message}`, true);
-      return false;
+  function entryFromRow(row) {
+    const record = {
+      grade: Number(row.mood),
+      updatedAt: row.updated_at
+    };
+    for (const [source, target] of [
+      ["work_intensity", "work"],
+      ["social_intensity", "social"],
+      ["master_presence", "master"],
+      ["satsang_intensity", "satsang"],
+      ["sleep_hours", "sleep"],
+      ["chakra_struggle", "chakra"],
+      ["journal_details", "comment"]
+    ]) {
+      if (row[source] !== null && row[source] !== undefined) record[target] = row[source];
     }
+    return record;
+  }
+
+  function entryToRow(date, record) {
+    return {
+      user_id: currentUser.id,
+      entry_date: date,
+      mood: record.grade,
+      work_intensity: record.work ?? null,
+      social_intensity: record.social ?? null,
+      chakra_struggle: record.chakra ?? null,
+      master_presence: record.master ?? null,
+      satsang_intensity: record.satsang ?? null,
+      sleep_hours: record.sleep ?? null,
+      journal_details: record.comment ?? null,
+      updated_at: record.updatedAt || new Date().toISOString()
+    };
+  }
+
+  async function loadCloudEntries() {
+    const { data, error } = await supabaseClient
+      .from("entries")
+      .select("entry_date,mood,work_intensity,social_intensity,chakra_struggle,master_presence,satsang_intensity,sleep_hours,journal_details,updated_at")
+      .eq("user_id", currentUser.id);
+    if (error) throw error;
+    entries = Object.fromEntries(data.map((row) => [row.entry_date, entryFromRow(row)]));
+    renderHome();
+    renderData();
+  }
+
+  async function saveCloudEntries(records) {
+    const rows = Object.entries(records).map(([date, record]) => entryToRow(date, record));
+    if (!rows.length) return;
+    const { error } = await supabaseClient.from("entries").upsert(rows, { onConflict: "user_id,entry_date" });
+    if (error) throw error;
+    for (const [date, record] of Object.entries(records)) entries[date] = record;
+    renderHome();
+    renderData();
+    renderAnalysis();
   }
 
   function setStatus(message, isError = false) {
     elements.backupStatus.textContent = message;
     elements.backupStatus.style.color = isError ? "#a74742" : "";
+    elements.appStatus.textContent = message;
+    elements.appStatus.dataset.error = String(isError);
+    elements.appStatus.hidden = !message;
   }
 
   function openView(name) {
@@ -522,6 +597,236 @@
     drawChart(points, selectedMetrics);
   }
 
+  function showAccessScreen(screen) {
+    for (const candidate of [
+      elements.authScreen,
+      elements.pinScreen,
+      elements.pinSetupScreen,
+      elements.recoveryScreen
+    ]) candidate.hidden = candidate !== screen;
+    elements.appRoot.hidden = Boolean(screen);
+  }
+
+  function setAccessStatus(element, message, isError = false) {
+    element.textContent = message;
+    element.dataset.error = String(isError);
+  }
+
+  function validPin(pin) {
+    return /^\d{4,6}$/.test(pin);
+  }
+
+  async function hashPin(pin, userId) {
+    const bytes = new TextEncoder().encode(`${userId}:${pin}`);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function readProfile(userId) {
+    const { data, error } = await supabaseClient
+      .from("profiles")
+      .select("id,pin_hash")
+      .eq("id", userId)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  async function savePin(pin) {
+    const pinHash = await hashPin(pin, currentUser.id);
+    const { error } = await supabaseClient.from("profiles").upsert({
+      id: currentUser.id,
+      pin_hash: pinHash,
+      updated_at: new Date().toISOString()
+    });
+    if (error) throw error;
+  }
+
+  async function showSessionGate(user) {
+    currentUser = user;
+    elements.authEmail.value = user.email || "";
+    elements.pinEntry.value = "";
+    setAccessStatus(elements.pinStatus, "");
+    try {
+      const profile = await readProfile(user.id);
+      if (!profile?.pin_hash) {
+        showAccessScreen(elements.pinSetupScreen);
+        elements.pinNew.focus();
+        return;
+      }
+      showAccessScreen(elements.pinScreen);
+      elements.pinEntry.focus();
+    } catch (error) {
+      showAccessScreen(elements.pinScreen);
+      setAccessStatus(elements.pinStatus, `Your security settings could not be loaded: ${error.message}`, true);
+    }
+  }
+
+  async function unlockJournal() {
+    await loadCloudEntries();
+    showAccessScreen(null);
+    elements.pinEntry.value = "";
+    openView("home");
+  }
+
+  async function sendPasswordReset(email, statusElement) {
+    const address = email.trim();
+    if (!address) {
+      setAccessStatus(statusElement, "Enter your account email first.", true);
+      elements.authEmail.focus();
+      return;
+    }
+    const redirectTo = `${window.location.origin}${window.location.pathname}`;
+    const { error } = await supabaseClient.auth.resetPasswordForEmail(address, { redirectTo });
+    if (error) throw error;
+    setAccessStatus(statusElement, "If an account exists for that email, a recovery link is on its way.");
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    const signingUp = mode === "signup";
+    elements.authSubmit.textContent = signingUp ? "Create account" : "Log in";
+    elements.authPassword.autocomplete = signingUp ? "new-password" : "current-password";
+    elements.authPassword.minLength = signingUp ? 8 : 1;
+    elements.authSwitchCopy.textContent = signingUp ? "Already have an account?" : "New to Spirits?";
+    elements.authSwitch.textContent = signingUp ? "Log in" : "Create an account";
+  }
+
+  async function handleAuthSubmit(event) {
+    event.preventDefault();
+    setAccessStatus(elements.authStatus, "");
+    const email = elements.authEmail.value.trim();
+    const password = elements.authPassword.value;
+    try {
+      const response = authMode === "signup"
+        ? await supabaseClient.auth.signUp({ email, password })
+        : await supabaseClient.auth.signInWithPassword({ email, password });
+      if (response.error) throw response.error;
+      if (response.data.session && response.data.user) {
+        await showSessionGate(response.data.user);
+      } else {
+        setAccessStatus(elements.authStatus, "Check your email to confirm your account, then log in to create your PIN.");
+        setAuthMode("login");
+      }
+    } catch (error) {
+      setAccessStatus(elements.authStatus, error.message, true);
+    }
+  }
+
+  async function handlePinSubmit(event) {
+    event.preventDefault();
+    const pin = elements.pinEntry.value;
+    if (!validPin(pin)) {
+      setAccessStatus(elements.pinStatus, "Enter a PIN with 4–6 digits.", true);
+      return;
+    }
+    setAccessStatus(elements.pinStatus, "");
+    try {
+      const profile = await readProfile(currentUser.id);
+      if (!profile?.pin_hash || await hashPin(pin, currentUser.id) !== profile.pin_hash) {
+        elements.pinEntry.value = "";
+        setAccessStatus(elements.pinStatus, "That PIN does not match. Try again.", true);
+        elements.pinEntry.focus();
+        return;
+      }
+      await unlockJournal();
+    } catch (error) {
+      setAccessStatus(elements.pinStatus, `Your journal could not be unlocked: ${error.message}`, true);
+    }
+  }
+
+  async function handlePinSetup(event) {
+    event.preventDefault();
+    const pin = elements.pinNew.value;
+    if (!validPin(pin)) {
+      setAccessStatus(elements.pinSetupStatus, "Choose a PIN with 4–6 digits.", true);
+      return;
+    }
+    if (pin !== elements.pinConfirm.value) {
+      setAccessStatus(elements.pinSetupStatus, "Those PINs do not match. Please try again.", true);
+      elements.pinConfirm.focus();
+      return;
+    }
+    setAccessStatus(elements.pinSetupStatus, "");
+    try {
+      await savePin(pin);
+    } catch (error) {
+      setAccessStatus(elements.pinSetupStatus, `Your PIN could not be saved: ${error.message}`, true);
+      return;
+    }
+    try {
+      await unlockJournal();
+    } catch (error) {
+      showAccessScreen(elements.pinScreen);
+      setAccessStatus(elements.pinStatus, `Your PIN is saved, but your journal could not be loaded: ${error.message}`, true);
+    }
+  }
+
+  async function handleRecovery(event) {
+    event.preventDefault();
+    const pin = elements.recoveryPin.value;
+    if (!validPin(pin)) {
+      setAccessStatus(elements.recoveryStatus, "Choose a PIN with 4–6 digits.", true);
+      return;
+    }
+    if (pin !== elements.recoveryPinConfirm.value) {
+      setAccessStatus(elements.recoveryStatus, "Those PINs do not match. Please try again.", true);
+      elements.recoveryPinConfirm.focus();
+      return;
+    }
+    setAccessStatus(elements.recoveryStatus, "");
+    try {
+      const { error } = await supabaseClient.auth.updateUser({ password: elements.recoveryPassword.value });
+      if (error) throw error;
+      const { data, error: userError } = await supabaseClient.auth.getUser();
+      if (userError) throw userError;
+      currentUser = data.user;
+      await savePin(pin);
+      recoveryActive = false;
+    } catch (error) {
+      setAccessStatus(elements.recoveryStatus, `Your account could not be updated: ${error.message}`, true);
+      return;
+    }
+    try {
+      await unlockJournal();
+    } catch (error) {
+      showAccessScreen(elements.pinScreen);
+      setAccessStatus(elements.pinStatus, `Your password and PIN are updated, but your journal could not be loaded: ${error.message}`, true);
+    }
+  }
+
+  async function logout() {
+    if (!supabaseClient) return;
+    const { error } = await supabaseClient.auth.signOut();
+    if (error) {
+      if (elements.appRoot.hidden) setAccessStatus(elements.pinStatus, `Log out failed: ${error.message}`, true);
+      else setStatus(`Log out failed: ${error.message}`, true);
+      return;
+    }
+    currentUser = null;
+    entries = {};
+    showAccessScreen(elements.authScreen);
+  }
+
+  function renderPinPad() {
+    const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "clear", "0", "backspace"];
+    elements.pinPad.replaceChildren();
+    for (const key of keys) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "pin-key";
+      button.textContent = key === "clear" ? "Clear" : key === "backspace" ? "⌫" : key;
+      button.setAttribute("aria-label", key === "clear" ? "Clear PIN" : key === "backspace" ? "Delete last digit" : key);
+      button.addEventListener("click", () => {
+        if (key === "clear") elements.pinEntry.value = "";
+        else if (key === "backspace") elements.pinEntry.value = elements.pinEntry.value.slice(0, -1);
+        else if (elements.pinEntry.value.length < 6) elements.pinEntry.value += key;
+        elements.pinEntry.focus();
+      });
+      elements.pinPad.append(button);
+    }
+  }
+
   function exportBackup() {
     const backup = {
       format: "spirits-backup",
@@ -562,19 +867,19 @@
     }
     const shouldImport = window.confirm(`Import ${importedCount} ${importedCount === 1 ? "entry" : "entries"}? Dates in the backup will replace matching dates here. Other entries will be kept.`);
     if (!shouldImport) return;
-    entries = { ...entries, ...imported };
-    if (!persistEntries()) return;
-    setStatus(`${importedCount} ${importedCount === 1 ? "entry" : "entries"} imported. Your journal is up to date.`);
-    renderData();
-    renderHome();
-    renderAnalysis();
+    try {
+      await saveCloudEntries(imported);
+      setStatus(`${importedCount} ${importedCount === 1 ? "entry" : "entries"} imported. Your journal is up to date.`);
+    } catch (error) {
+      setStatus(`Your backup could not be synced: ${error.message}`, true);
+    }
   }
 
   function initialize() {
     renderMoodOptions();
     renderMetricOptions();
-    renderHome();
-    renderData();
+    renderPinPad();
+    setAuthMode("login");
 
     document.querySelectorAll("[data-view]").forEach((button) => {
       button.addEventListener("click", () => openView(button.dataset.view));
@@ -583,7 +888,7 @@
       populateForm(dayForEntry());
       openView("log");
     });
-    elements.entryForm.addEventListener("submit", (event) => {
+    elements.entryForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (!selectedGrade) {
         elements.moodError.hidden = false;
@@ -603,14 +908,12 @@
       const comment = String(formData.get("comment") || "").trim();
       if (comment) record.comment = comment;
       const key = elements.entryDate.value;
-      const oldRecord = entries[key];
-      entries[key] = record;
-      if (!persistEntries()) {
-        if (oldRecord) entries[key] = oldRecord;
-        else delete entries[key];
-        return;
+      try {
+        await saveCloudEntries({ [key]: record });
+        openView("home");
+      } catch (error) {
+        setStatus(`Your entry could not be saved: ${error.message}`, true);
       }
-      openView("home");
     });
 
     document.querySelectorAll("[data-calendar-mode]").forEach((button) => {
@@ -648,6 +951,67 @@
     elements.importFile.addEventListener("change", () => {
       importBackup(elements.importFile.files[0]);
       elements.importFile.value = "";
+    });
+    elements.authForm.addEventListener("submit", handleAuthSubmit);
+    elements.authSwitch.addEventListener("click", () => {
+      setAuthMode(authMode === "login" ? "signup" : "login");
+      setAccessStatus(elements.authStatus, "");
+    });
+    elements.forgotPassword.addEventListener("click", async () => {
+      try {
+        await sendPasswordReset(elements.authEmail.value, elements.authStatus);
+      } catch (error) {
+        setAccessStatus(elements.authStatus, error.message, true);
+      }
+    });
+    elements.forgotPin.addEventListener("click", async () => {
+      try {
+        await sendPasswordReset(elements.authEmail.value, elements.pinStatus);
+      } catch (error) {
+        setAccessStatus(elements.pinStatus, error.message, true);
+      }
+    });
+    elements.pinForm.addEventListener("submit", handlePinSubmit);
+    elements.pinSetupForm.addEventListener("submit", handlePinSetup);
+    elements.recoveryForm.addEventListener("submit", handleRecovery);
+    elements.logoutButton.addEventListener("click", logout);
+    elements.lockedLogout.addEventListener("click", logout);
+    elements.pinEntry.addEventListener("input", () => {
+      elements.pinEntry.value = elements.pinEntry.value.replace(/\D/g, "").slice(0, 6);
+    });
+    for (const input of [elements.pinNew, elements.pinConfirm, elements.recoveryPin, elements.recoveryPinConfirm]) {
+      input.addEventListener("input", () => {
+        input.value = input.value.replace(/\D/g, "").slice(0, 6);
+      });
+    }
+
+    if (!supabaseClient || SUPABASE_URL.includes("YOUR_PROJECT_ID") || SUPABASE_ANON_KEY.includes("YOUR_")) {
+      showAccessScreen(elements.authScreen);
+      setAccessStatus(elements.authStatus, "Add your Supabase project URL and publishable/anon key at the top of app.js to enable sign-in.", true);
+    } else {
+      supabaseClient.auth.onAuthStateChange((event, session) => {
+        if (event === "PASSWORD_RECOVERY" && session?.user) {
+          currentUser = session.user;
+          recoveryActive = true;
+          showAccessScreen(elements.recoveryScreen);
+          elements.recoveryPassword.focus();
+        } else if (event === "INITIAL_SESSION" && session?.user && !recoveryActive) {
+          void showSessionGate(session.user);
+        } else if (event === "SIGNED_OUT") {
+          currentUser = null;
+          entries = {};
+          showAccessScreen(elements.authScreen);
+        }
+      });
+      showAccessScreen(elements.authScreen);
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden" && currentUser && !elements.appRoot.hidden) {
+        entries = {};
+        elements.pinEntry.value = "";
+        setAccessStatus(elements.pinStatus, "");
+        showAccessScreen(elements.pinScreen);
+      }
     });
 
     window.addEventListener("beforeinstallprompt", (event) => {
