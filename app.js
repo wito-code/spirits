@@ -1,6 +1,6 @@
 "use strict";
 
-const SUPABASE_URL = "https://ppvkhjmagdjnecvrjtjv.supabase.c";
+const SUPABASE_URL = "https://ppvkhjmagdjnecvrjtjv.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
 
 (() => {
