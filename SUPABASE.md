@@ -80,6 +80,6 @@ grant select, insert, update, delete on public.entries to authenticated;
 
 ## App configuration
 
-Copy your project's URL and publishable key (or legacy anon key) into `SUPABASE_URL` and `SUPABASE_ANON_KEY` at the top of `app.js`. Never put a `service_role` key in the browser app. In **Authentication → URL Configuration**, add the deployed app URL to the allowed redirect URLs so password recovery can return to Spirits.
+Copy your project's URL and publishable key (or legacy anon key) into `SUPABASE_URL` and `SUPABASE_ANON_KEY` at the top of `app.js`. Never put a `service_role` key in the browser app. In **Authentication → URL Configuration**, set the Site URL to `https://wito-code.github.io/spirits/` and add that same URL to the allowed redirect URLs so email confirmation and password recovery return to Spirits.
 
 Email/password sessions persist in the browser and refresh automatically. New accounts set a PIN after sign-up when email confirmation is disabled, or on first login otherwise. JSON export/import remains available as a portable backup.

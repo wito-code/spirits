@@ -1,6 +1,6 @@
 "use strict";
 
-const SUPABASE_URL = "https://ppvkhjmagdjnecvrjtjv.supabase.c";
+const SUPABASE_URL = "https://ppvkhjmagdjnecvrjtjv.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
 
 (() => {
@@ -699,7 +699,11 @@ const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
     const password = elements.authPassword.value;
     try {
       const response = authMode === "signup"
-        ? await supabaseClient.auth.signUp({ email, password })
+        ? await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: `${window.location.origin}${window.location.pathname}` }
+        })
         : await supabaseClient.auth.signInWithPassword({ email, password });
       if (response.error) throw response.error;
       if (response.data.session && response.data.user) {
