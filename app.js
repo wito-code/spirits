@@ -63,6 +63,10 @@ const DEVICE_PIN_ITERATIONS = 310000;
     detailsCard: document.querySelector("#details-card"),
     modifyFieldsButton: document.querySelector("#modify-fields-button"),
     shiftEntryButton: document.querySelector("#shift-entry-button"),
+    installButtons: [...document.querySelectorAll(".install-action")],
+    installDialog: document.querySelector("#install-dialog"),
+    installInstructions: document.querySelector("#install-instructions"),
+    installDialogClose: document.querySelector("#install-dialog-close"),
     shiftEntryStatus: document.querySelector("#shift-entry-status"),
     confirmShiftDialog: document.querySelector("#confirm-shift-dialog"),
     confirmShiftMessage: document.querySelector("#confirm-shift-message"),
@@ -172,6 +176,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
   let analysisMode = "month";
   let analysisAnchor = startOfMonth(dayForEntry());
   let deferredInstallPrompt = null;
+  let installCompleted = false;
 
   function localDateKey(date) {
     const year = date.getFullYear();
@@ -565,6 +570,57 @@ const DEVICE_PIN_ITERATIONS = 310000;
     elements.appStatus.textContent = message;
     elements.appStatus.dataset.error = String(isError);
     elements.appStatus.hidden = !message;
+  }
+
+  function isStandaloneApp() {
+    return window.matchMedia?.("(display-mode: standalone)")?.matches === true ||
+      window.navigator.standalone === true;
+  }
+
+  function isIOSDevice() {
+    const userAgent = window.navigator.userAgent || "";
+    return /iPhone|iPad|iPod/i.test(userAgent) ||
+      (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1);
+  }
+
+  function isMobileInstallDevice() {
+    return isIOSDevice() || /Android/i.test(window.navigator.userAgent || "");
+  }
+
+  function updateInstallButtons() {
+    const visible = !installCompleted && !isStandaloneApp() &&
+      (Boolean(deferredInstallPrompt) || isMobileInstallDevice());
+    elements.installButtons.forEach((button) => { button.hidden = !visible; });
+  }
+
+  function showInstallInstructions() {
+    const userAgent = window.navigator.userAgent || "";
+    elements.installInstructions.textContent = isIOSDevice()
+      ? "Tap your browser’s Share button, then choose “Add to Home Screen.”"
+      : /Android/i.test(userAgent)
+        ? "Open your browser menu and choose “Install app” or “Add to Home screen.”"
+        : "Open your browser menu and choose its install or add-to-home-screen option.";
+    elements.installDialog.showModal();
+  }
+
+  async function handleInstallClick() {
+    if (!deferredInstallPrompt) {
+      showInstallInstructions();
+      return;
+    }
+    const prompt = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    try {
+      await prompt.prompt();
+      const { outcome } = await prompt.userChoice;
+      installCompleted = outcome === "accepted" || isStandaloneApp();
+      updateInstallButtons();
+    } catch (error) {
+      elements.installInstructions.textContent = `The install prompt could not be opened: ${error.message}`;
+      elements.installDialog.showModal();
+      installCompleted = isStandaloneApp();
+      updateInstallButtons();
+    }
   }
 
   function openView(name) {
@@ -2131,17 +2187,18 @@ const DEVICE_PIN_ITERATIONS = 310000;
       }
     });
 
+    updateInstallButtons();
+    elements.installButtons.forEach((button) => button.addEventListener("click", handleInstallClick));
+    elements.installDialogClose.addEventListener("click", () => elements.installDialog.close());
     window.addEventListener("beforeinstallprompt", (event) => {
       event.preventDefault();
       deferredInstallPrompt = event;
-      document.querySelector("#install-button").hidden = false;
+      updateInstallButtons();
     });
-    document.querySelector("#install-button").addEventListener("click", async () => {
-      if (!deferredInstallPrompt) return;
-      deferredInstallPrompt.prompt();
-      await deferredInstallPrompt.userChoice;
+    window.addEventListener("appinstalled", () => {
       deferredInstallPrompt = null;
-      document.querySelector("#install-button").hidden = true;
+      installCompleted = true;
+      updateInstallButtons();
     });
     window.addEventListener("resize", () => {
       if (!document.querySelector("#analysis-view").hidden) renderAnalysis();

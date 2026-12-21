@@ -242,6 +242,7 @@ h1, h2, .brand, .today-number { font-family: "Manrope", "Segoe UI", sans-serif; 
 .access-switch { margin: 18px 0 12px; color: #858b81; font-size: 12px; }
 .text-button { padding: 0; border: 0; background: transparent; color: var(--green-dark); font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .access-link { display: block; margin-top: 14px; }
+.install-access-button { width: 100%; margin-top: 12px; }
 .access-status { min-height: 18px; margin: 14px 0 0; color: #54724c; font-size: 12px; line-height: 1.5; }
 .access-status[data-error="true"] { color: #a74742; }
 .recovery-important, .recovery-warning { padding: 13px 14px; border: 1px solid #e9dfc2; border-radius: 11px; background: #fbf7e9; color: #6f6244; font-size: 11px; line-height: 1.65; }
