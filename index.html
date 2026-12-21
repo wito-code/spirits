@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#F5F1E8">
     <meta name="description" content="A quiet space to notice how each day feels.">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Spirits">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <title>Spirits — your daily mood journal</title>
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -27,6 +30,7 @@
         </form>
         <p class="access-switch"><span id="auth-switch-copy">New to Spirits?</span> <button class="text-button" id="auth-switch" type="button">Create an account</button></p>
         <button class="text-button" id="forgot-password" type="button">Forgot password?</button>
+        <button class="button button-secondary install-access-button install-action" id="install-access-button" type="button" hidden>Install Spirits on this phone</button>
         <p class="access-status" id="auth-status" role="status" aria-live="polite"></p>
       </div>
     </section>
@@ -121,7 +125,7 @@
           <span class="privacy-note"><span class="privacy-dot"></span> Just for you</span>
           <span class="app-status" id="app-status" role="status" aria-live="polite" hidden></span>
           <button class="text-button logout-button" id="logout-button" type="button">Log out</button>
-          <button class="icon-button" id="install-button" type="button" hidden aria-label="Install Spirits" title="Install app">
+          <button class="icon-button install-action" id="install-button" type="button" hidden aria-label="Install Spirits" title="Install app">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>
           </button>
         </div>
@@ -295,6 +299,11 @@
       <p class="dialog-status" id="confirm-delete-status" role="status" aria-live="polite"></p>
     </dialog>
 
+    <dialog class="app-dialog confirm-dialog" id="install-dialog" aria-labelledby="install-dialog-title">
+      <div class="dialog-heading"><div><p class="card-kicker">KEEP YOUR JOURNAL CLOSE</p><h2 id="install-dialog-title">Install Spirits</h2></div></div>
+      <p class="confirm-message" id="install-instructions"></p>
+      <div class="dialog-actions"><button class="button button-primary" id="install-dialog-close" type="button">Got it</button></div>
+    </dialog>
     <dialog class="app-dialog confirm-dialog" id="confirm-field-delete-dialog" aria-labelledby="confirm-field-delete-title">
       <div class="dialog-heading"><div><p class="card-kicker">REMOVE FROM FORM</p><h2 id="confirm-field-delete-title">Remove this field?</h2></div></div>
       <p id="confirm-field-delete-message" class="confirm-message"></p>
