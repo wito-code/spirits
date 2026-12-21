@@ -705,8 +705,17 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   function updateShiftButton(date, record = entries[date]) {
     const destination = previousDateKey(date);
-    elements.shiftEntryButton.disabled = !isDailyRecord(record) ||
-      destination === SCHEMA_ENTRY_DATE || isDailyRecord(entries[destination]);
+    const hasEntry = isDailyRecord(record);
+    const destinationHasEntry = isDailyRecord(entries[destination]);
+    const cannotShift = destination === SCHEMA_ENTRY_DATE;
+    elements.shiftEntryButton.disabled = !hasEntry || cannotShift || destinationHasEntry;
+    elements.shiftEntryButton.title = !hasEntry
+      ? "Save this entry before moving it."
+      : cannotShift
+        ? "This entry cannot be moved any further back."
+        : destinationHasEntry
+          ? "The previous day already has an entry."
+          : `Move this entry to ${formatDate(parseDateKey(destination))}.`;
   }
 
   async function shiftEntryBack(date) {
@@ -1922,6 +1931,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
       if (elements.shiftEntryButton.disabled) return;
       const date = elements.entryDate.value;
       elements.shiftEntryButton.disabled = true;
+      setStatus(`Moving entry to ${formatDate(parseDateKey(previousDateKey(date)))}…`);
       try {
         await shiftEntryBack(date);
       } catch (error) {

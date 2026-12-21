@@ -432,6 +432,15 @@ h1, h2, h3, .today-number, .period-control strong, .analysis-record-group h3,
 .recovery-acknowledgement { color: var(--muted); }
 .app-status { color: #536247; }
 .delete-data-button { border-radius: 3px; }
+.shift-entry-button:disabled, .shift-entry-button:disabled:hover {
+  border-color: var(--line);
+  background: #E7E0D4;
+  color: var(--muted);
+  opacity: 1;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
 
 @media (max-width: 760px) {
   .app-shell { width: min(100% - 36px, 560px); }
