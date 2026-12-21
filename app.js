@@ -16,22 +16,30 @@ const DEVICE_PIN_ITERATIONS = 310000;
     { auth: { persistSession: true, autoRefreshToken: true } }
   );
   const MOOD_PALETTE = [
-    { group: "Greens", colors: ["#d9ead3", "#a9c99a", "#78aa72", "#43875d", "#245b42"] },
-    { group: "Golds", colors: ["#fff0a6", "#f4d36b", "#dfb64c", "#c89532", "#9d6c1f"] },
-    { group: "Warm reds", colors: ["#f3b0a2", "#e98273", "#d6534f", "#a72f37", "#681d2c", "#32131e"] },
-    { group: "Blacks & greys", colors: ["#f0f0ed", "#c7c9c5", "#92958f", "#5c605b", "#292d2a", "#090b0a"] },
-    { group: "Rainbow accents", colors: ["#ed8eb3", "#c36aa8", "#965db5", "#665ec1", "#4b82cf", "#4baec0"] }
+    { group: "Moss & olive", colors: ["#D8D8C6", "#B6B89C", "#92977B", "#70785F", "#4F5B49"] },
+    { group: "Wheat & ochre", colors: ["#E5D9B9", "#D1BC8D", "#B99D68", "#9A7848", "#765B39"] },
+    { group: "Clay & wine", colors: ["#D8B8A7", "#C18C78", "#A96D5F", "#874F45", "#6B342E", "#492923"] },
+    { group: "Stone & ink", colors: ["#E4DED3", "#C4BBAE", "#9D9488", "#746D64", "#4D4842", "#2A2622"] },
+    { group: "Quiet accents", colors: ["#D1C2B2", "#B99A91", "#A98A70", "#8C927E", "#777F8B", "#7C7181"] }
   ];
+  const LEGACY_MOOD_COLORS = new Map([
+    ["#642f3b", "#6b342e"],
+    ["#b9514e", "#995d50"],
+    ["#d57e72", "#bd8873"],
+    ["#a6b6ad", "#aaa18f"],
+    ["#81a47b", "#899078"],
+    ["#d4ad59", "#b99a5f"]
+  ]);
   const DEFAULT_SCHEMA = [
     {
       id: "mood", type: "mood", title: "Your mood",
       options: [
-        { value: 1, label: "Hell", color: "#642f3b" },
-        { value: 2, label: "Suffering", color: "#b9514e" },
-        { value: 3, label: "Mood out", color: "#d57e72" },
-        { value: 4, label: "Neutral", color: "#a6b6ad" },
-        { value: 5, label: "Peace", color: "#81a47b" },
-        { value: 6, label: "Bliss", color: "#d4ad59" }
+        { value: 1, label: "Hell", color: "#6B342E" },
+        { value: 2, label: "Suffering", color: "#995D50" },
+        { value: 3, label: "Mood out", color: "#BD8873" },
+        { value: 4, label: "Neutral", color: "#AAA18F" },
+        { value: 5, label: "Peace", color: "#899078" },
+        { value: 6, label: "Bliss", color: "#B99A5F" }
       ]
     },
     { id: "work", type: "scale", title: "Work intensity", min: 1, max: 5, labels: ["Very light", "Light", "Medium", "Intense", "Very intense"] },
@@ -225,7 +233,14 @@ const DEVICE_PIN_ITERATIONS = 310000;
           Number.isInteger(option?.value) && option.value >= 1 && option.value <= 9 &&
           typeof option.label === "string" && option.label.trim() &&
           /^#[0-9a-f]{6}$/i.test(option.color)
-        ).map((option) => ({ value: option.value, label: option.label.trim().slice(0, 48), color: option.color.toLowerCase() }));
+        ).map((option) => {
+          const color = option.color.toLowerCase();
+          return {
+            value: option.value,
+            label: option.label.trim().slice(0, 48),
+            color: LEGACY_MOOD_COLORS.get(color) || color
+          };
+        });
         if (field.options.length !== candidate.options.length || !field.options.length ||
             new Set(field.options.map((option) => option.value)).size !== field.options.length) continue;
       } else if (field.type === "scale") {
@@ -496,14 +511,15 @@ const DEVICE_PIN_ITERATIONS = 310000;
     ]);
     if (error) throw error;
     if (schemaError) throw schemaError;
-    schema = schemaRow ? normalizeSchema((await decryptEntry(schemaRow)).schema) : DEFAULT_SCHEMA.map((field) => structuredClone(field));
+    const storedSchema = schemaRow ? (await decryptEntry(schemaRow)).schema : null;
+    schema = schemaRow ? normalizeSchema(storedSchema) : DEFAULT_SCHEMA.map((field) => structuredClone(field));
     const decrypted = await Promise.all(data.map(async (row) => {
       const source = await decryptEntry(row);
       const needsMigration = Object.keys(source).some((key) => key === "grade" || (key !== "updatedAt" && !schema.some((field) => field.id === key)));
       return [row.entry_date, migrateRecord(source), needsMigration];
     }));
     entries = sanitizeDailyEntries(Object.fromEntries(decrypted.map(([date, record]) => [date, record])));
-    if (!schemaRow) await saveSchema(schema);
+    if (!schemaRow || JSON.stringify(schema) !== JSON.stringify(storedSchema)) await saveSchema(schema);
     const migratedRecords = Object.fromEntries(decrypted.filter(([, , needsMigration]) => needsMigration).map(([date, record]) => [date, record]));
     if (Object.keys(migratedRecords).length) await saveCloudEntries(migratedRecords);
     renderMetricOptions();
@@ -773,7 +789,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
       const mood = moodForValue(record.mood);
       const dot = document.createElement("span");
       dot.className = "recent-dot";
-      dot.style.backgroundColor = mood?.color || "#92958f";
+      dot.style.backgroundColor = mood?.color || "#9D9488";
       dot.title = `${formatDate(parseDateKey(date))} · ${mood?.label || "Check-in"}`;
       elements.recentMoods.append(dot);
     }
@@ -827,7 +843,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     if (!compact) day.textContent = String(date.getDate());
     if (entry) {
       day.classList.add("logged");
-      day.style.setProperty("--day-color", mood?.color || "#92958f");
+      day.style.setProperty("--day-color", mood?.color || "#9D9488");
       day.style.setProperty("--day-text", "#fff");
       day.title = `${formatDate(date)} · ${mood?.label || "Check-in"}`;
     }
@@ -914,7 +930,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
   }
 
   function fieldChartColor(field) {
-    if (field.type === "mood") return moodField()?.options[0]?.color || "#657b62";
+    if (field.type === "mood") return moodField()?.options[0]?.color || "#6B342E";
     let hash = 2166136261;
     for (const character of field.id) {
       hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
@@ -1015,8 +1031,8 @@ const DEVICE_PIN_ITERATIONS = 310000;
     for (let tick = 0; tick <= 4; tick += 1) {
       const value = tick * 1.5;
       const lineY = y(value);
-      svg.append(createSvgElement("line", { x1: margin.left, y1: lineY, x2: width - margin.right, y2: lineY, stroke: "#eceee6", "stroke-width": 1 }));
-      const tickLabel = createSvgElement("text", { x: margin.left - 8, y: lineY + 3, fill: "#a0a59b", "font-size": 8, "text-anchor": "end" });
+      svg.append(createSvgElement("line", { x1: margin.left, y1: lineY, x2: width - margin.right, y2: lineY, stroke: "#D8D0C0", "stroke-width": 1 }));
+      const tickLabel = createSvgElement("text", { x: margin.left - 8, y: lineY + 3, fill: "#6E665C", "font-size": 8, "text-anchor": "end" });
       tickLabel.textContent = String(Math.round(value));
       svg.append(tickLabel);
     }
@@ -1024,7 +1040,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     points.forEach((point, index) => {
       const isLast = index === points.length - 1;
       if (index % step !== 0 && !isLast) return;
-      const label = createSvgElement("text", { x: x(index), y: height - 8, fill: "#92988e", "font-size": 8, "text-anchor": "middle" });
+      const label = createSvgElement("text", { x: x(index), y: height - 8, fill: "#6E665C", "font-size": 8, "text-anchor": "middle" });
       label.textContent = point.label;
       svg.append(label);
     });
@@ -1041,7 +1057,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
           svg.append(polyline);
         }
         for (const point of segment) {
-          const circle = createSvgElement("circle", { cx: point.x, cy: point.y, r: 3, fill: "#fffefa", stroke: lineColor, "stroke-width": 2 });
+          const circle = createSvgElement("circle", { cx: point.x, cy: point.y, r: 3, fill: "#EFEAE0", stroke: lineColor, "stroke-width": 2 });
           const title = createSvgElement("title");
           title.textContent = `${point.title} · ${field.title}: ${point.raw}`;
           circle.append(title);
@@ -1462,7 +1478,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   function rgbToHex(value) {
     const match = value.match(/\d+/g);
-    return match?.length >= 3 ? `#${match.slice(0, 3).map((part) => Number(part).toString(16).padStart(2, "0")).join("")}` : "#657b62";
+    return match?.length >= 3 ? `#${match.slice(0, 3).map((part) => Number(part).toString(16).padStart(2, "0")).join("")}` : "#6B342E";
   }
 
   async function saveFieldEditor(event) {
