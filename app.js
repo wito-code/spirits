@@ -5,9 +5,6 @@ const SUPABASE_ANON_KEY = "sb_publishable_d7PYePHJjr8hEPZ9xb6ixw_jfdO_Xk_";
 const ENCRYPTION_VERSION = 1;
 const KDF_ITERATIONS = 310000;
 const RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const SCHEMA_ENTRY_DATE = "0001-01-01";
-const REDIRECT_URL = "https://wito-code.github.io/spirits/";
-const DEVICE_PIN_ITERATIONS = 310000;
 
 (() => {
   const supabaseClient = window.supabase?.createClient(
@@ -15,33 +12,42 @@ const DEVICE_PIN_ITERATIONS = 310000;
     SUPABASE_ANON_KEY,
     { auth: { persistSession: true, autoRefreshToken: true } }
   );
-  const MOOD_PALETTE = [
-    { group: "Greens", colors: ["#d9ead3", "#a9c99a", "#78aa72", "#43875d", "#245b42"] },
-    { group: "Golds", colors: ["#fff0a6", "#f4d36b", "#dfb64c", "#c89532", "#9d6c1f"] },
-    { group: "Warm reds", colors: ["#f3b0a2", "#e98273", "#d6534f", "#a72f37", "#681d2c", "#32131e"] },
-    { group: "Blacks & greys", colors: ["#f0f0ed", "#c7c9c5", "#92958f", "#5c605b", "#292d2a", "#090b0a"] },
-    { group: "Rainbow accents", colors: ["#ed8eb3", "#c36aa8", "#965db5", "#665ec1", "#4b82cf", "#4baec0"] }
+  const MOODS = [
+    { grade: 6, name: "Bliss", color: "#d4ad59", symbol: "✦", symbolColor: "#fffaf0" },
+    { grade: 5, name: "Peace", color: "#81a47b", symbol: "◡", symbolColor: "#fff" },
+    { grade: 4, name: "Neutral", color: "#a6b6ad", symbol: "—", symbolColor: "#fff" },
+    { grade: 3, name: "Mood out", color: "#d57e72", symbol: "⌁", symbolColor: "#fff" },
+    { grade: 2, name: "Suffering", color: "#b9514e", symbol: "·", symbolColor: "#fff" },
+    { grade: 1, name: "Hell", color: "#642f3b", symbol: "✳", symbolColor: "#fff" }
   ];
-  const DEFAULT_SCHEMA = [
-    {
-      id: "mood", type: "mood", title: "Your mood",
-      options: [
-        { value: 1, label: "Hell", color: "#642f3b" },
-        { value: 2, label: "Suffering", color: "#b9514e" },
-        { value: 3, label: "Mood out", color: "#d57e72" },
-        { value: 4, label: "Neutral", color: "#a6b6ad" },
-        { value: 5, label: "Peace", color: "#81a47b" },
-        { value: 6, label: "Bliss", color: "#d4ad59" }
-      ]
-    },
-    { id: "work", type: "scale", title: "Work intensity", min: 1, max: 5, labels: ["Very light", "Light", "Medium", "Intense", "Very intense"] },
-    { id: "social", type: "scale", title: "Social intensity", min: 1, max: 5, labels: ["Very light", "Light", "Medium", "Intense", "Very intense"] },
-    { id: "chakra", type: "yesno", title: "Second chakra struggle" },
-    { id: "master", type: "scale", title: "Master presence", min: 1, max: 5, labels: ["A little", "2", "Present", "4", "Very present"] },
-    { id: "satsang", type: "scale", title: "Satsang intensity", min: 1, max: 5, labels: ["Very light", "Light", "Medium", "Intense", "Very intense"] },
-    { id: "sleep", type: "scale", title: "Hours of sleep", min: 0, max: 9, labels: ["0 hours", "1 hour", "2 hours", "3 hours", "4 hours", "5 hours", "6 hours", "7 hours", "8 hours", "9 hours"] },
-    { id: "comment", type: "text", title: "A note to your future self", size: "small" }
-  ].map((field) => ({ ...field, deletedFromForm: false }));
+  const SCHEMA_ENTRY_DATE = "0001-01-01";
+  const SCALE_COLORS = ["#4f8b62", "#62996b", "#78a56e", "#97ad68", "#b6b05e", "#d0ad50", "#d2944d", "#cf7650", "#bd5650", "#8d3f49"];
+  const COLOR_PALETTE = [
+    { name: "Green to red", colors: ["#2f6f43", "#4f8b62", "#78a56e", "#a9b45f", "#d0ad50", "#d2944d", "#cf7650", "#bd5650", "#8d3f49"] },
+    { name: "Golds", colors: ["#f1d98a", "#d9bd68", "#c5a14f", "#a9833f", "#806638"] },
+    { name: "Dark reds to black", colors: ["#8d3f49", "#713640", "#552f3b", "#3c2935", "#171a1a"] },
+    { name: "Blacks and greys", colors: ["#111111", "#373a3a", "#666a68", "#929792", "#c3c6c0", "#e4e6df"] },
+    { name: "Rainbow accents", colors: ["#e777a9", "#bd72bd", "#806fc1", "#5e83c1", "#54a4c0", "#55a98c"] }
+  ];
+  const DEFAULT_FIELDS = [
+    { id: "work-intensity", title: "Work intensity", type: "scale", min: 1, max: 5, labels: { 1: "Very light", 2: "Light", 3: "Medium", 4: "Intense", 5: "Very intense" }, colors: {}, hiddenInAnalysis: false, deletedFromForm: false },
+    { id: "social-intensity", title: "Social intensity", type: "scale", min: 1, max: 5, labels: { 1: "Very light", 2: "Light", 3: "Medium", 4: "Intense", 5: "Very intense" }, colors: {}, hiddenInAnalysis: false, deletedFromForm: false },
+    { id: "second-chakra-struggle", title: "Second chakra struggle", type: "yesno", hiddenInAnalysis: false, deletedFromForm: false },
+    { id: "master-presence", title: "Master presence", type: "scale", min: 1, max: 5, labels: { 1: "A little", 2: "2", 3: "Present", 4: "4", 5: "Very present" }, colors: {}, hiddenInAnalysis: false, deletedFromForm: false },
+    { id: "satsang-intensity", title: "Satsang intensity", type: "scale", min: 1, max: 5, labels: { 1: "Very light", 2: "Light", 3: "Medium", 4: "Intense", 5: "Very intense" }, colors: {}, hiddenInAnalysis: false, deletedFromForm: false },
+    { id: "hours-of-sleep", title: "Hours of sleep", type: "scale", min: 3, max: 9, labels: { 3: "3 hours", 4: "4 hours", 5: "5 hours", 6: "6 hours", 7: "7 hours", 8: "8 hours", 9: "9 hours" }, colors: {}, hiddenInAnalysis: false, deletedFromForm: false },
+    { id: "daily-comment", title: "A note to your future self", type: "text", size: "small", hiddenInAnalysis: false, deletedFromForm: false }
+  ].map((field) => ({
+    ...field,
+    colors: field.type === "scale"
+      ? Object.fromEntries(Array.from({ length: 10 }, (_, value) => [value, SCALE_COLORS[value]]))
+      : undefined
+  }));
+  const LEGACY_FIELD_IDS = {
+    work: "work-intensity", social: "social-intensity", chakra: "second-chakra-struggle",
+    master: "master-presence", satsang: "satsang-intensity", sleep: "hours-of-sleep", comment: "daily-comment"
+  };
+  const MOOD_METRIC = { key: "grade", fieldId: null, label: "Mood", color: "#657b62", min: 1, max: 6, type: "scale" };
   const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -51,9 +57,6 @@ const DEVICE_PIN_ITERATIONS = 310000;
     entryDate: document.querySelector("#entry-date"),
     moodOptions: document.querySelector("#mood-options"),
     moodError: document.querySelector("#mood-error"),
-    dailyFields: document.querySelector("#daily-fields"),
-    detailsCard: document.querySelector("#details-card"),
-    modifyFieldsButton: document.querySelector("#modify-fields-button"),
     saveLabel: document.querySelector("#save-button-label"),
     logDayButton: document.querySelector("#log-day-button"),
     logButtonLabel: document.querySelector("#log-button-label"),
@@ -68,6 +71,22 @@ const DEVICE_PIN_ITERATIONS = 310000;
     calendarContent: document.querySelector("#calendar-content"),
     moodLegend: document.querySelector("#mood-legend"),
     dataSummary: document.querySelector("#data-summary"),
+    dailyFields: document.querySelector("#daily-fields"),
+    fieldsDialog: document.querySelector("#fields-dialog"),
+    configuredFields: document.querySelector("#configured-fields"),
+    fieldListView: document.querySelector("#field-list-view"),
+    fieldEditor: document.querySelector("#field-editor"),
+    fieldType: document.querySelector("#field-type"),
+    fieldTypeBadge: document.querySelector("#field-type-badge"),
+    fieldTitle: document.querySelector("#field-title"),
+    fieldOptions: document.querySelector("#field-options"),
+    fieldEditorError: document.querySelector("#field-editor-error"),
+    fieldStatus: document.querySelector("#field-status"),
+    deleteFieldDialog: document.querySelector("#delete-field-dialog"),
+    confirmDeleteDataDialog: document.querySelector("#delete-data-dialog"),
+    confirmDeleteDataCheckbox: document.querySelector("#confirm-delete-data-checkbox"),
+    confirmDeleteDataButton: document.querySelector("#confirm-delete-data"),
+    deleteDataError: document.querySelector("#delete-data-error"),
     metricOptions: document.querySelector("#metric-options"),
     analysisPeriodLabel: document.querySelector("#analysis-period-label"),
     analysisChart: document.querySelector("#analysis-chart"),
@@ -76,7 +95,6 @@ const DEVICE_PIN_ITERATIONS = 310000;
     chartEntryCount: document.querySelector("#chart-entry-count"),
     chartLegend: document.querySelector("#chart-legend"),
     analysisStats: document.querySelector("#analysis-stats"),
-    analysisRecords: document.querySelector("#analysis-records"),
     appStatus: document.querySelector("#app-status"),
     appRoot: document.querySelector("#app-root"),
     authScreen: document.querySelector("#auth-screen"),
@@ -92,17 +110,6 @@ const DEVICE_PIN_ITERATIONS = 310000;
     unlockForm: document.querySelector("#unlock-form"),
     unlockPassword: document.querySelector("#unlock-password"),
     unlockStatus: document.querySelector("#unlock-status"),
-    pinScreen: document.querySelector("#pin-screen"),
-    pinForm: document.querySelector("#pin-form"),
-    pinInput: document.querySelector("#pin-input"),
-    pinStatus: document.querySelector("#pin-status"),
-    pinUsePassword: document.querySelector("#pin-use-password"),
-    pinLockedLogout: document.querySelector("#pin-locked-logout"),
-    pinSetupScreen: document.querySelector("#pin-setup-screen"),
-    pinSetupForm: document.querySelector("#pin-setup-form"),
-    pinCreate: document.querySelector("#pin-create"),
-    pinConfirm: document.querySelector("#pin-confirm"),
-    pinSetupStatus: document.querySelector("#pin-setup-status"),
     recoverySetupScreen: document.querySelector("#recovery-setup-screen"),
     recoverySetupForm: document.querySelector("#recovery-setup-form"),
     recoveryKeyDisplay: document.querySelector("#recovery-key-display"),
@@ -115,41 +122,24 @@ const DEVICE_PIN_ITERATIONS = 310000;
     recoveryKeyInput: document.querySelector("#recovery-key-input"),
     recoveryStatus: document.querySelector("#recovery-status"),
     logoutButton: document.querySelector("#logout-button"),
-    lockedLogout: document.querySelector("#locked-logout"),
-    fieldManagerDialog: document.querySelector("#field-manager-dialog"),
-    fieldManagerList: document.querySelector("#field-manager-list"),
-    fieldManagerStatus: document.querySelector("#field-manager-status"),
-    fieldManagerClose: document.querySelector("#field-manager-close"),
-    addFieldButton: document.querySelector("#add-field-button"),
-    fieldEditor: document.querySelector("#field-editor"),
-    fieldEditorTitle: document.querySelector("#field-editor-title"),
-    fieldType: document.querySelector("#field-type"),
-    fieldTitle: document.querySelector("#field-title"),
-    fieldTypeOptions: document.querySelector("#field-type-options"),
-    saveFieldButton: document.querySelector("#save-field-button"),
-    cancelFieldButton: document.querySelector("#cancel-field-button"),
-    confirmDeleteDialog: document.querySelector("#confirm-delete-dialog"),
-    confirmDeleteCheck: document.querySelector("#confirm-delete-check"),
-    confirmDeleteButton: document.querySelector("#confirm-delete-button"),
-    cancelDeleteButton: document.querySelector("#cancel-delete-button"),
-    confirmDeleteStatus: document.querySelector("#confirm-delete-status"),
-    confirmFieldDeleteDialog: document.querySelector("#confirm-field-delete-dialog"),
-    confirmFieldDeleteMessage: document.querySelector("#confirm-field-delete-message"),
-    confirmFieldDeleteButton: document.querySelector("#confirm-field-delete-button"),
-    cancelFieldDeleteButton: document.querySelector("#cancel-field-delete-button")
+    lockedLogout: document.querySelector("#locked-logout")
   };
 
   let entries = {};
-  let schema = [];
+  let fieldSchema = { fields: JSON.parse(JSON.stringify(DEFAULT_FIELDS)) };
+  let editorDraft = null;
+  let editingFieldId = null;
+  let pendingFieldRemovalId = null;
+  let pendingDataDeletionId = null;
+  let draggedFieldId = null;
+  let draggedScaleRow = null;
+  let selectedMetricIds = ["grade", "master-presence", "hours-of-sleep"];
   let currentUser = null;
   let masterKey = null;
   let pendingEncryptionSetup = null;
   let authMode = "login";
   let recoveryActive = false;
-  let pendingDelete = null;
-  let pendingFieldDeleteId = null;
-  let editingFieldId = null;
-  let fieldEditorDraft = null;
+  let selectedGrade = null;
   let calendarMode = "month";
   let calendarAnchor = startOfMonth(dayForEntry());
   let analysisMode = "month";
@@ -182,94 +172,102 @@ const DEVICE_PIN_ITERATIONS = 310000;
     return new Intl.DateTimeFormat(undefined, options).format(date);
   }
 
-  function moodField() {
-    return schema.find((field) => field.type === "mood" && !field.deletedFromForm) ||
-      schema.find((field) => field.type === "mood");
+  function moodForGrade(grade) {
+    return MOODS.find((mood) => mood.grade === Number(grade));
   }
 
-  function moodForValue(value) {
-    return moodField()?.options.find((option) => option.value === Number(value)) || null;
-  }
-
-  function normalizeSchema(input) {
-    if (!Array.isArray(input)) return DEFAULT_SCHEMA.map((field) => structuredClone(field));
-    if (input.length === 0) return [];
-    const ids = new Set();
-    const normalized = [];
-    for (const candidate of input) {
-      if (!candidate || typeof candidate !== "object" || typeof candidate.id !== "string" ||
-          !/^[a-zA-Z0-9_-]{1,80}$/.test(candidate.id) || ids.has(candidate.id) ||
-          !["mood", "scale", "yesno", "text"].includes(candidate.type) ||
-          typeof candidate.title !== "string" || !candidate.title.trim()) continue;
-      const field = {
-        id: candidate.id,
-        type: candidate.type,
-        title: candidate.title.trim().slice(0, 80),
-        deletedFromForm: candidate.deletedFromForm === true
-      };
-      if (field.type === "mood") {
-        if (!Array.isArray(candidate.options)) continue;
-        field.options = candidate.options.filter((option) =>
-          Number.isInteger(option?.value) && option.value >= 1 && option.value <= 9 &&
-          typeof option.label === "string" && option.label.trim() &&
-          /^#[0-9a-f]{6}$/i.test(option.color)
-        ).map((option) => ({ value: option.value, label: option.label.trim().slice(0, 48), color: option.color.toLowerCase() }));
-        if (field.options.length !== candidate.options.length || !field.options.length ||
-            new Set(field.options.map((option) => option.value)).size !== field.options.length) continue;
-      } else if (field.type === "scale") {
-        if (!Number.isInteger(candidate.min) || !Number.isInteger(candidate.max) ||
-            candidate.min < 0 || candidate.max > 9 || candidate.min > candidate.max ||
-            !Array.isArray(candidate.labels) || candidate.labels.length !== candidate.max - candidate.min + 1) continue;
-        field.min = candidate.min;
-        field.max = candidate.max;
-        field.labels = candidate.labels.map((label) => String(label).trim().slice(0, 48));
-      } else if (field.type === "text") {
-        field.size = candidate.size === "big" ? "big" : "small";
-      }
-      ids.add(field.id);
-      normalized.push(field);
-    }
-    if (normalized.length !== input.length) throw new Error("The encrypted field schema is invalid; no schema was changed.");
-    return normalized;
-  }
-
-  function migrateRecord(source) {
-    const record = {};
-    if (!source || typeof source !== "object" || Array.isArray(source)) return record;
-    for (const [key, value] of Object.entries(source)) {
-      if (key === "updatedAt" && typeof value === "string") {
-        record.updatedAt = value;
-        continue;
-      }
-      const id = key === "grade" ? "mood" : key === "comment" ? "comment" : key;
-      if (!schema.some((field) => field.id === id)) continue;
-      if (value === null || value === undefined || value === "") continue;
-      const field = schema.find((candidate) => candidate.id === id);
-      if (field.type === "mood" || field.type === "scale") {
-        const numeric = Number(value);
-        if (Number.isFinite(numeric) && numeric >= (field.type === "mood" ? 1 : 0) && numeric <= 9 &&
-            (field.type !== "mood" || Number.isInteger(numeric))) record[id] = numeric;
-      } else if (field.type === "yesno" && ["yes", "no"].includes(value)) {
-        record[id] = value;
-      } else if (field.type === "text" && typeof value === "string") {
-        record[id] = value.slice(0, 4000);
-      }
-    }
-    return record;
-  }
-
-  function sanitizeDailyEntries(input) {
+  function sanitizeEntries(input) {
     const cleaned = {};
     for (const [date, source] of Object.entries(input)) {
-      if (date === SCHEMA_ENTRY_DATE || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-      const record = migrateRecord(source);
-      if (Object.keys(record).some((key) => key !== "updatedAt")) cleaned[date] = record;
+      if (date === SCHEMA_ENTRY_DATE || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !source || typeof source !== "object") continue;
+      const grade = Number(source.grade);
+      if (!moodForGrade(grade)) continue;
+      const record = { ...source, grade, values: source.values && typeof source.values === "object" ? { ...source.values } : {} };
+      delete record.version;
+      if (typeof record.updatedAt !== "string") delete record.updatedAt;
+      cleaned[date] = record;
     }
     return cleaned;
   }
 
-  function isDailyRecord(record) {
-    return Boolean(record && Object.keys(record).some((key) => key !== "updatedAt"));
+  function migrateRecord(record) {
+    const values = record.values && typeof record.values === "object" && !Array.isArray(record.values)
+      ? { ...record.values }
+      : {};
+    for (const [legacyKey, fieldId] of Object.entries(LEGACY_FIELD_IDS)) {
+      if (values[fieldId] === undefined && record[legacyKey] !== undefined) values[fieldId] = record[legacyKey];
+    }
+    const migrated = { grade: Number(record.grade), values };
+    if (typeof record.updatedAt === "string") migrated.updatedAt = record.updatedAt;
+    return migrated;
+  }
+
+  function sanitizeSchema(input) {
+    if (!input || !Array.isArray(input.fields)) throw new Error("The encrypted field configuration is invalid.");
+    const ids = new Set();
+    const fields = input.fields.map((field) => {
+      if (!field || typeof field.id !== "string" || !field.id || ids.has(field.id) ||
+          typeof field.title !== "string" || !field.title.trim() ||
+          !["scale", "yesno", "text"].includes(field.type)) {
+        throw new Error("The encrypted field configuration contains an invalid field.");
+      }
+      ids.add(field.id);
+      const normalized = {
+        id: field.id,
+        title: field.title,
+        type: field.type,
+        hiddenInAnalysis: field.hiddenInAnalysis === true,
+        deletedFromForm: field.deletedFromForm === true
+      };
+      if (field.type === "scale") {
+        normalized.labels = {};
+        normalized.colors = {};
+        for (let value = 0; value <= 9; value += 1) {
+          const label = field.labels?.[value];
+          const color = field.colors?.[value];
+          if (typeof label === "string" && label.trim()) normalized.labels[value] = label.trim();
+          normalized.colors[value] = typeof color === "string" && /^#[\da-f]{6}$/i.test(color)
+            ? color
+            : SCALE_COLORS[value];
+        }
+        const labeled = Object.keys(normalized.labels).map(Number);
+        if (!labeled.length) throw new Error(`Scale field "${field.title}" needs at least one labeled number.`);
+        normalized.min = labeled.length ? Math.min(...labeled) : 0;
+        normalized.max = labeled.length ? Math.max(...labeled) : 9;
+      } else if (field.type === "text") {
+        normalized.size = field.size === "big" ? "big" : "small";
+      }
+      return normalized;
+    });
+    return { fields, moodHiddenInAnalysis: input.moodHiddenInAnalysis === true };
+  }
+
+  function schemaCopy(schema = fieldSchema) {
+    return JSON.parse(JSON.stringify(schema));
+  }
+
+  function resetJournalMemory() {
+    entries = {};
+    fieldSchema = { fields: JSON.parse(JSON.stringify(DEFAULT_FIELDS)) };
+    selectedMetricIds = ["grade", "master-presence", "hours-of-sleep"];
+    selectedGrade = null;
+    editorDraft = null;
+    editingFieldId = null;
+    pendingFieldRemovalId = null;
+    pendingDataDeletionId = null;
+    if (elements.fieldsDialog.open) elements.fieldsDialog.close();
+    if (elements.deleteFieldDialog.open) elements.deleteFieldDialog.close();
+    if (elements.confirmDeleteDataDialog.open) elements.confirmDeleteDataDialog.close();
+    elements.fieldTitle.value = "";
+    elements.fieldOptions.replaceChildren();
+    elements.fieldEditor.hidden = true;
+    elements.fieldListView.hidden = false;
+    elements.fieldTypeBadge.textContent = "";
+    elements.fieldEditorError.textContent = "";
+    elements.fieldStatus.textContent = "";
+    renderDailyFields({});
+    renderMetricOptions();
+    renderConfiguredFields();
   }
 
   function toBase64(bytes) {
@@ -374,74 +372,24 @@ const DEVICE_PIN_ITERATIONS = 310000;
       Number.isInteger(profile.recovery_key_iterations) && profile.recovery_key_iterations >= 210000);
   }
 
-  function devicePinStorageKey(userId = currentUser?.id) {
-    return userId ? `spirits-device-key:${userId}` : null;
-  }
-
-  function hasDevicePin(userId = currentUser?.id) {
-    const key = devicePinStorageKey(userId);
-    return Boolean(key && localStorage.getItem(key));
-  }
-
-  async function saveDevicePin(pin, key = masterKey) {
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const wrappingKey = await deriveWrappingKey(pin, salt, DEVICE_PIN_ITERATIONS);
-    const rawKey = new Uint8Array(await crypto.subtle.exportKey("raw", key));
-    try {
-      const ciphertext = await crypto.subtle.encrypt(
-        { name: "AES-GCM", iv, additionalData: new TextEncoder().encode(`${currentUser.id}:device-pin`) },
-        wrappingKey,
-        rawKey
-      );
-      const storageKey = devicePinStorageKey();
-      if (!storageKey) throw new Error("The current user is unavailable.");
-      localStorage.setItem(storageKey, JSON.stringify({
-        ciphertext: toBase64(new Uint8Array(ciphertext)),
-        iv: toBase64(iv),
-        salt: toBase64(salt),
-        iterations: DEVICE_PIN_ITERATIONS
-      }));
-    } finally {
-      rawKey.fill(0);
-    }
-  }
-
-  async function unwrapDevicePin(pin) {
-    const storageKey = devicePinStorageKey();
-    const stored = storageKey && localStorage.getItem(storageKey);
-    if (!stored) throw new Error("No trusted-device PIN is set up. Use your account password.");
-    const wrapped = JSON.parse(stored);
-    if (!Number.isInteger(wrapped.iterations) || wrapped.iterations < 210000) {
-      throw new Error("The trusted-device PIN settings are invalid. Use your account password.");
-    }
-    const wrappingKey = await deriveWrappingKey(pin, fromBase64(wrapped.salt), wrapped.iterations);
-    try {
-      const rawKey = await crypto.subtle.decrypt(
-        { name: "AES-GCM", iv: fromBase64(wrapped.iv), additionalData: new TextEncoder().encode(`${currentUser.id}:device-pin`) },
-        wrappingKey,
-        fromBase64(wrapped.ciphertext)
-      );
-      return crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, true, ["encrypt", "decrypt"]);
-    } catch {
-      throw new Error("That PIN could not unlock this trusted device. Use your account password or Recovery Key.");
-    }
-  }
-
-  async function encryptEntry(date, record) {
+  async function encryptPayload(date, payload) {
     if (!masterKey || !currentUser) throw new Error("Unlock your journal before saving entries.");
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const additionalData = new TextEncoder().encode(`${currentUser.id}:${date}`);
-    const payload = new TextEncoder().encode(JSON.stringify({ ...record, version: ENCRYPTION_VERSION }));
-    const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, masterKey, payload);
+    const plaintext = new TextEncoder().encode(JSON.stringify({ ...payload, version: ENCRYPTION_VERSION }));
+    const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, masterKey, plaintext);
     return {
       user_id: currentUser.id,
       entry_date: date,
       ciphertext: toBase64(new Uint8Array(ciphertext)),
       iv: toBase64(iv),
       encryption_version: ENCRYPTION_VERSION,
-      updated_at: record.updatedAt || new Date().toISOString()
+      updated_at: payload.updatedAt || new Date().toISOString()
     };
+  }
+
+  async function encryptEntry(date, record) {
+    return encryptPayload(date, record);
   }
 
   async function decryptEntry(row) {
@@ -469,60 +417,60 @@ const DEVICE_PIN_ITERATIONS = 310000;
   }
 
   async function loadCloudEntries() {
-    const [{ data, error }, { data: schemaRow, error: schemaError }] = await Promise.all([
-      supabaseClient
+    const { data, error } = await supabaseClient
       .from("entries")
       .select("entry_date,ciphertext,iv,encryption_version,updated_at")
-      .eq("user_id", currentUser.id)
-      .neq("entry_date", SCHEMA_ENTRY_DATE),
-      supabaseClient
-        .from("entries")
-        .select("entry_date,ciphertext,iv,encryption_version,updated_at")
-        .eq("user_id", currentUser.id)
-        .eq("entry_date", SCHEMA_ENTRY_DATE)
-        .maybeSingle()
-    ]);
+      .eq("user_id", currentUser.id);
     if (error) throw error;
-    if (schemaError) throw schemaError;
-    schema = schemaRow ? normalizeSchema((await decryptEntry(schemaRow)).schema) : DEFAULT_SCHEMA.map((field) => structuredClone(field));
-    const decrypted = await Promise.all(data.map(async (row) => {
-      const source = await decryptEntry(row);
-      const needsMigration = Object.keys(source).some((key) => key === "grade" || (key !== "updatedAt" && !schema.some((field) => field.id === key)));
-      return [row.entry_date, migrateRecord(source), needsMigration];
-    }));
-    entries = sanitizeDailyEntries(Object.fromEntries(decrypted.map(([date, record]) => [date, record])));
-    if (!schemaRow) await saveSchema(schema);
-    const migratedRecords = Object.fromEntries(decrypted.filter(([, , needsMigration]) => needsMigration).map(([date, record]) => [date, record]));
-    if (Object.keys(migratedRecords).length) await saveCloudEntries(migratedRecords);
-    renderMetricOptions();
+    const decrypted = await Promise.all(data.map(async (row) => [row.entry_date, await decryptEntry(row)]));
+    const loaded = Object.fromEntries(decrypted);
+    const schemaPayload = loaded[SCHEMA_ENTRY_DATE];
+    const schemaMissing = !schemaPayload;
+    fieldSchema = schemaPayload?.kind === "field-schema"
+      ? sanitizeSchema(schemaPayload.schema)
+      : { fields: schemaCopy({ fields: DEFAULT_FIELDS }).fields };
+    if (schemaPayload && schemaPayload.kind !== "field-schema") {
+      throw new Error("The encrypted field configuration row is not a supported payload.");
+    }
+    delete loaded[SCHEMA_ENTRY_DATE];
+    const migrated = {};
+    for (const [date, record] of Object.entries(loaded)) {
+      const modern = migrateRecord(record);
+      if (!record.values || Object.keys(record).some((key) => Object.hasOwn(LEGACY_FIELD_IDS, key))) migrated[date] = modern;
+      loaded[date] = modern;
+    }
+    entries = sanitizeEntries(loaded);
+    if (schemaMissing || Object.keys(migrated).length) {
+      const rows = await Promise.all(Object.entries(migrated).map(([date, record]) => encryptEntry(date, record)));
+      rows.push(await encryptPayload(SCHEMA_ENTRY_DATE, { kind: "field-schema", schema: fieldSchema }));
+      const { error: saveError } = await supabaseClient.from("entries").upsert(rows, { onConflict: "user_id,entry_date" });
+      if (saveError) throw saveError;
+    }
     renderDailyFields();
+    renderMetricOptions();
     renderHome();
     renderData();
   }
 
   async function saveCloudEntries(records) {
-    const dailyRecords = Object.fromEntries(Object.entries(records).filter(([date]) => date !== SCHEMA_ENTRY_DATE));
-    const rows = await Promise.all(Object.entries(dailyRecords).map(([date, record]) => encryptEntry(date, record)));
+    const rows = await Promise.all(Object.entries(records).map(([date, record]) => encryptEntry(date, record)));
     if (!rows.length) return;
     const { error } = await supabaseClient.from("entries").upsert(rows, { onConflict: "user_id,entry_date" });
     if (error) throw error;
-    for (const [date, record] of Object.entries(dailyRecords)) entries[date] = migrateRecord(record);
+    for (const [date, record] of Object.entries(records)) entries[date] = record;
     renderHome();
     renderData();
     renderAnalysis();
   }
 
   async function saveSchema(nextSchema) {
-    const normalized = normalizeSchema(nextSchema);
-    const row = await encryptEntry(SCHEMA_ENTRY_DATE, { schema: normalized, updatedAt: new Date().toISOString() });
-    const { error } = await supabaseClient.from("entries").upsert(row, { onConflict: "user_id,entry_date" });
+    const normalized = sanitizeSchema(nextSchema);
+    const row = await encryptPayload(SCHEMA_ENTRY_DATE, { kind: "field-schema", schema: normalized });
+    const { error } = await supabaseClient.from("entries").upsert([row], { onConflict: "user_id,entry_date" });
     if (error) throw error;
-    schema = normalized;
-    renderMoodOptions();
-    renderMetricOptions();
+    fieldSchema = normalized;
     renderDailyFields();
-    renderHome();
-    renderData();
+    renderMetricOptions();
     renderAnalysis();
   }
 
@@ -546,31 +494,18 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   function renderMoodOptions() {
     elements.moodOptions.replaceChildren();
-    const field = moodField();
-    const card = document.querySelector(".mood-card");
-    card.hidden = !field || field.deletedFromForm;
-    if (!field || field.deletedFromForm) return;
-    document.querySelector("#mood-label").textContent = field.title;
-    for (const mood of field.options) {
+    for (const mood of MOODS) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "mood-choice";
-      button.dataset.value = String(mood.value);
-      button.setAttribute("aria-pressed", String(selectedGrade === mood.value));
-      button.setAttribute("aria-label", `${mood.value}, ${mood.label}`);
+      button.dataset.grade = String(mood.grade);
+      button.setAttribute("aria-pressed", String(selectedGrade === mood.grade));
+      button.setAttribute("aria-label", `${mood.grade}, ${mood.name}`);
       button.style.setProperty("--mood-color", mood.color);
-      const swatch = document.createElement("span");
-      swatch.className = "mood-symbol";
-      swatch.setAttribute("aria-hidden", "true");
-      const label = document.createElement("span");
-      label.className = "mood-name";
-      label.textContent = mood.label;
-      const value = document.createElement("span");
-      value.className = "mood-grade";
-      value.textContent = `${mood.value} / 9`;
-      button.append(swatch, label, value);
+      button.style.setProperty("--symbol-color", mood.symbolColor);
+      button.innerHTML = `<span class="mood-symbol" aria-hidden="true">${mood.symbol}</span><span class="mood-name">${mood.name}</span><span class="mood-grade">${mood.grade} / 6</span>`;
       button.addEventListener("click", () => {
-        selectedGrade = mood.value;
+        selectedGrade = mood.grade;
         elements.moodError.hidden = true;
         renderMoodOptions();
       });
@@ -578,99 +513,371 @@ const DEVICE_PIN_ITERATIONS = 310000;
     }
   }
 
-  function renderDailyFields(saved = {}) {
+  function captureDailyValues() {
+    const values = {};
+    for (const control of elements.dailyFields.querySelectorAll("[name^='field:']")) {
+      if (control.type === "hidden" || control.tagName === "SELECT" || control.tagName === "TEXTAREA") {
+        values[control.name.slice(6)] = control.value;
+      }
+    }
+    return values;
+  }
+
+  function renderDailyFields(values = null) {
+    const preserved = values || captureDailyValues();
     elements.dailyFields.replaceChildren();
-    for (const field of schema.filter((candidate) => !candidate.deletedFromForm && candidate.type !== "mood")) {
-      const label = document.createElement("label");
-      label.className = `field${field.type === "text" ? " field-wide" : ""}`;
-      const caption = document.createElement("span");
-      caption.textContent = field.title;
-      label.append(caption);
+    for (const field of fieldSchema.fields.filter((item) => !item.deletedFromForm)) {
+      const wrapper = document.createElement("label");
+      wrapper.className = `field daily-field${field.type === "text" ? " field-wide" : ""}`;
+      const title = document.createElement("span");
+      title.textContent = field.title;
+      wrapper.append(title);
+      const savedValue = preserved[field.id] ?? "";
       if (field.type === "scale") {
         const select = document.createElement("select");
-        select.name = field.id;
+        select.name = `field:${field.id}`;
+        select.setAttribute("aria-label", field.title);
         const blank = document.createElement("option");
         blank.value = "";
         blank.textContent = "Not noted";
         select.append(blank);
-        for (let value = field.min; value <= field.max; value += 1) {
+        const labeled = Object.entries(field.labels || {}).sort(([a], [b]) => Number(a) - Number(b));
+        for (const [value, text] of labeled) {
           const option = document.createElement("option");
-          option.value = String(value);
-          option.textContent = `${value} · ${field.labels[value - field.min] || value}`;
+          option.value = value;
+          option.textContent = `${value} · ${text}`;
           select.append(option);
         }
-        if (saved[field.id] !== undefined) {
-          const previousValue = String(saved[field.id]);
-          if (![...select.options].some((option) => option.value === previousValue)) {
-            const historical = document.createElement("option");
-            historical.value = previousValue;
-            historical.textContent = `${previousValue} · Previously recorded`;
-            select.append(historical);
-          }
-          select.value = previousValue;
+        if (savedValue !== "" && !Object.hasOwn(field.labels || {}, String(savedValue))) {
+          const historical = document.createElement("option");
+          historical.value = String(savedValue);
+          historical.textContent = `${savedValue} · Previously recorded`;
+          select.append(historical);
         }
-        label.append(select);
+        select.value = String(savedValue);
+        wrapper.append(select);
       } else if (field.type === "yesno") {
-        const controls = document.createElement("div");
-        controls.className = "yesno-toggle";
-        controls.setAttribute("role", "group");
-        controls.setAttribute("aria-label", field.title);
-        const hidden = document.createElement("input");
-        hidden.type = "hidden";
-        hidden.name = field.id;
-        hidden.value = saved[field.id] || "";
-        for (const value of ["yes", "no"]) {
-          const choice = document.createElement("button");
-          choice.type = "button";
-          choice.className = "yesno-choice";
-          choice.textContent = value === "yes" ? "Yes" : "No";
-          choice.setAttribute("aria-pressed", String(hidden.value === value));
-          choice.addEventListener("click", () => {
-            hidden.value = hidden.value === value ? "" : value;
-            controls.querySelectorAll("button").forEach((item) => item.setAttribute("aria-pressed", String(item === choice && hidden.value === value)));
+        const value = document.createElement("input");
+        value.type = "hidden";
+        value.name = `field:${field.id}`;
+        value.value = savedValue === "yes" || savedValue === "no" ? savedValue : "";
+        const toggle = document.createElement("div");
+        toggle.className = "yes-no-toggle";
+        toggle.setAttribute("role", "group");
+        toggle.setAttribute("aria-label", field.title);
+        for (const answer of ["yes", "no"]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = answer === "yes" ? "Yes" : "No";
+          button.setAttribute("aria-pressed", String(value.value === answer));
+          button.addEventListener("click", () => {
+            value.value = answer;
+            toggle.querySelectorAll("button").forEach((choice) => choice.setAttribute("aria-pressed", String(choice === button)));
           });
-          controls.append(choice);
+          toggle.append(button);
         }
-        controls.append(hidden);
-        label.append(controls);
-      } else if (field.type === "text") {
+        wrapper.append(value, toggle);
+      } else {
         const textarea = document.createElement("textarea");
-        textarea.name = field.id;
+        textarea.name = `field:${field.id}`;
         textarea.maxLength = 4000;
-        textarea.rows = field.size === "big" ? 6 : 3;
+        textarea.rows = field.size === "big" ? 7 : 3;
         textarea.placeholder = "Anything you’d like to remember…";
-        textarea.value = saved[field.id] || "";
-        label.append(textarea);
+        textarea.value = String(savedValue);
+        textarea.classList.toggle("text-big", field.size === "big");
+        wrapper.append(textarea);
         if (field.size === "big") {
+          const actions = document.createElement("div");
+          actions.className = "text-field-actions";
           const expand = document.createElement("button");
           expand.type = "button";
-          expand.className = "text-button expand-text";
           expand.textContent = "Expand";
           expand.setAttribute("aria-expanded", "false");
           expand.addEventListener("click", () => {
-            const expanded = expand.getAttribute("aria-expanded") !== "true";
-            expand.setAttribute("aria-expanded", String(expanded));
+            const expanded = textarea.classList.toggle("text-expanded");
             expand.textContent = expanded ? "Reduce" : "Expand";
-            textarea.rows = expanded ? 16 : 6;
+            expand.setAttribute("aria-expanded", String(expanded));
           });
-          label.append(expand);
+          actions.append(expand);
+          wrapper.append(actions);
         }
       }
-      elements.dailyFields.append(label);
+      elements.dailyFields.append(wrapper);
     }
+  }
+
+  function fieldTypeName(type) {
+    return type === "scale" ? "Scale" : type === "yesno" ? "Yes/No" : "Text";
+  }
+
+  function updateScaleEditorRows() {
+    const labeled = Object.entries(editorDraft.labels).filter(([, label]) => String(label).trim()).map(([value]) => Number(value));
+    const min = labeled.length ? Math.min(...labeled) : 0;
+    const max = labeled.length ? Math.max(...labeled) : 9;
+    for (const row of elements.fieldOptions.querySelectorAll(".scale-label-row")) {
+      const value = Number(row.dataset.value);
+      const active = !labeled.length || (value >= min - 1 && value <= max + 1);
+      row.classList.toggle("scale-editor-row-disabled", !active);
+      const input = row.querySelector("input");
+      input.disabled = !active;
+      row.draggable = active && Boolean(String(editorDraft.labels[value] || "").trim());
+      input.classList.toggle("warning-input", labeled.length > 1 && value > min && value < max && !String(editorDraft.labels[value] || "").trim());
+      input.placeholder = !active
+        ? "Outside the active range"
+        : labeled.length > 1 && value > min && value < max && !String(editorDraft.labels[value] || "").trim()
+          ? "Label this middle number to keep a continuous range"
+          : "Start here — label any number (0–9)";
+      const swatch = row.querySelector(".color-swatch");
+      swatch.disabled = !active;
+    }
+  }
+
+  function renderScaleEditor() {
+    const hint = document.createElement("p");
+    hint.className = "scale-editor-hint";
+    hint.textContent = "Label a number to start. After that, add only neighboring numbers to keep the range continuous.";
+    const list = document.createElement("div");
+    list.className = "scale-editor-list";
+    for (let value = 0; value <= 9; value += 1) {
+      const row = document.createElement("div");
+      row.className = "scale-label-row";
+      row.dataset.value = String(value);
+      const number = document.createElement("span");
+      number.className = "scale-number";
+      number.textContent = String(value);
+      const colorWrap = document.createElement("div");
+      colorWrap.className = "color-picker-wrap";
+      const swatch = document.createElement("button");
+      swatch.type = "button";
+      swatch.className = "color-swatch";
+      swatch.style.backgroundColor = editorDraft.colors[value] || SCALE_COLORS[value];
+      swatch.setAttribute("aria-label", `Choose color for ${value}`);
+      swatch.addEventListener("click", () => {
+        const existing = colorWrap.querySelector(".color-palette");
+        if (existing) {
+          existing.remove();
+          return;
+        }
+        const palette = document.createElement("div");
+        palette.className = "color-palette";
+        for (const group of COLOR_PALETTE) {
+          const groupNode = document.createElement("div");
+          groupNode.className = "color-palette-group";
+          const groupLabel = document.createElement("span");
+          groupLabel.textContent = group.name;
+          groupNode.append(groupLabel);
+          const colors = document.createElement("div");
+          colors.className = "color-palette-colors";
+          for (const color of group.colors) {
+            const choice = document.createElement("button");
+            choice.type = "button";
+            choice.className = "color-palette-choice";
+            choice.style.backgroundColor = color;
+            choice.setAttribute("aria-label", color);
+            choice.setAttribute("aria-pressed", String(editorDraft.colors[value] === color));
+            choice.addEventListener("click", () => {
+              editorDraft.colors[value] = color;
+              swatch.style.backgroundColor = color;
+              palette.remove();
+            });
+            colors.append(choice);
+          }
+          groupNode.append(colors);
+          palette.append(groupNode);
+        }
+        colorWrap.append(palette);
+      });
+      colorWrap.append(swatch);
+      const input = document.createElement("input");
+      input.type = "text";
+      input.maxLength = 50;
+      input.value = editorDraft.labels[value] || "";
+      input.setAttribute("aria-label", `Label for scale number ${value}`);
+      input.addEventListener("input", () => {
+        editorDraft.labels[value] = input.value;
+        updateScaleEditorRows();
+      });
+      row.append(number, colorWrap, input);
+      row.draggable = Boolean(String(editorDraft.labels[value] || "").trim());
+      row.addEventListener("dragstart", (event) => {
+        if (!row.draggable) {
+          event.preventDefault();
+          return;
+        }
+        draggedScaleRow = value;
+        event.dataTransfer?.setData("text/plain", String(value));
+      });
+      row.addEventListener("dragover", (event) => {
+        if (draggedScaleRow !== null && String(editorDraft.labels[value] || "").trim()) event.preventDefault();
+      });
+      row.addEventListener("drop", (event) => {
+        event.preventDefault();
+        if (draggedScaleRow === null || !String(editorDraft.labels[value] || "").trim()) return;
+        const source = draggedScaleRow;
+        const sourceLabel = editorDraft.labels[source];
+        editorDraft.labels[source] = editorDraft.labels[value];
+        editorDraft.labels[value] = sourceLabel;
+        draggedScaleRow = null;
+        renderScaleEditor();
+      });
+      row.addEventListener("dragend", () => { draggedScaleRow = null; });
+      list.append(row);
+    }
+    elements.fieldOptions.replaceChildren(hint, list);
+    updateScaleEditorRows();
+  }
+
+  function renderFieldEditorOptions() {
+    const type = editorDraft.type;
+    elements.fieldType.value = type;
+    elements.fieldType.disabled = Boolean(editingFieldId);
+    elements.fieldTypeBadge.textContent = fieldTypeName(type);
+    if (type === "scale") {
+      if (!editorDraft.labels) editorDraft.labels = {};
+      if (!editorDraft.colors) editorDraft.colors = Object.fromEntries(SCALE_COLORS.map((color, value) => [value, color]));
+      renderScaleEditor();
+    } else if (type === "text") {
+      const sizeLabel = document.createElement("label");
+      sizeLabel.className = "field";
+      sizeLabel.innerHTML = "<span>Default size</span>";
+      const size = document.createElement("select");
+      size.innerHTML = '<option value="small">Small</option><option value="big">Big</option>';
+      size.value = editorDraft.size || "small";
+      size.addEventListener("change", () => { editorDraft.size = size.value; });
+      sizeLabel.append(size);
+      elements.fieldOptions.replaceChildren(sizeLabel);
+    } else {
+      elements.fieldOptions.replaceChildren();
+    }
+  }
+
+  function openFieldEditor(field = null) {
+    editingFieldId = field?.id || null;
+    editorDraft = field
+      ? JSON.parse(JSON.stringify(field))
+      : { type: "scale", title: "", labels: {}, colors: Object.fromEntries(SCALE_COLORS.map((color, value) => [value, color])), hiddenInAnalysis: false, deletedFromForm: false };
+    elements.fieldTitle.value = editorDraft.title || "";
+    elements.fieldEditorError.hidden = true;
+    elements.fieldListView.hidden = true;
+    elements.fieldEditor.hidden = false;
+    renderFieldEditorOptions();
+    elements.fieldTitle.focus();
+  }
+
+  function renderConfiguredFields() {
+    elements.configuredFields.replaceChildren();
+    const activeFields = fieldSchema.fields.filter((field) => !field.deletedFromForm);
+    if (!activeFields.length) {
+      const empty = document.createElement("p");
+      empty.className = "analysis-field-empty";
+      empty.textContent = "No active fields. Add a field to include it in future daily logs.";
+      elements.configuredFields.append(empty);
+    }
+    for (const field of activeFields) {
+      const row = document.createElement("div");
+      row.className = "configured-field";
+      row.draggable = true;
+      row.dataset.fieldId = field.id;
+      const main = document.createElement("div");
+      main.className = "configured-field-main";
+      const title = document.createElement("span");
+      title.className = "configured-field-title";
+      title.textContent = field.title;
+      const type = document.createElement("span");
+      type.className = "optional-tag field-type-badge";
+      type.textContent = fieldTypeName(field.type);
+      const reorder = document.createElement("span");
+      reorder.className = "field-reorder";
+      const index = activeFields.indexOf(field);
+      for (const [direction, label] of [["up", "Move up"], ["down", "Move down"]]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = direction === "up" ? "↑" : "↓";
+        button.setAttribute("aria-label", label);
+        button.disabled = direction === "up" ? index === 0 : index === activeFields.length - 1;
+        button.addEventListener("click", () => { void moveField(field.id, direction); });
+        reorder.append(button);
+      }
+      main.append(reorder, title, type);
+      const actions = document.createElement("div");
+      actions.className = "configured-field-actions";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "button button-outline";
+      edit.textContent = "Edit";
+      edit.addEventListener("click", () => openFieldEditor(field));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button-outline remove-field-button";
+      remove.textContent = "Delete (remove from form)";
+      remove.addEventListener("click", () => {
+        pendingFieldRemovalId = field.id;
+        elements.deleteFieldDialog.showModal();
+      });
+      actions.append(edit, remove);
+      row.append(main, actions);
+      row.addEventListener("dragstart", (event) => {
+        draggedFieldId = field.id;
+        row.classList.add("dragging");
+        event.dataTransfer?.setData("text/plain", field.id);
+      });
+      row.addEventListener("dragend", () => {
+        draggedFieldId = null;
+        row.classList.remove("dragging");
+      });
+      row.addEventListener("dragover", (event) => {
+        if (draggedFieldId && draggedFieldId !== field.id) event.preventDefault();
+      });
+      row.addEventListener("drop", (event) => {
+        event.preventDefault();
+        if (draggedFieldId && draggedFieldId !== field.id) void moveField(draggedFieldId, "before", field.id);
+      });
+      elements.configuredFields.append(row);
+    }
+  }
+
+  async function moveField(fieldId, direction, targetId = null) {
+    const next = schemaCopy();
+    const activeBefore = next.fields.filter((item) => !item.deletedFromForm);
+    const activeIndex = activeBefore.findIndex((item) => item.id === fieldId);
+    const sourceIndex = next.fields.findIndex((field) => field.id === fieldId);
+    if (sourceIndex < 0) return;
+    const reference = targetId
+      ? next.fields.find((item) => item.id === targetId)
+      : activeBefore[activeIndex + (direction === "up" ? -1 : 1)];
+    if (!reference || reference.id === fieldId) return;
+    const [field] = next.fields.splice(sourceIndex, 1);
+    let targetIndex = next.fields.findIndex((item) => item.id === reference.id);
+    if (direction === "down" && !targetId) targetIndex += 1;
+    next.fields.splice(targetIndex, 0, field);
+    try {
+      await saveSchema(next);
+      renderConfiguredFields();
+    } catch (error) {
+      elements.fieldStatus.textContent = `Field order could not be saved: ${error.message}`;
+    }
+  }
+
+  function showFieldList() {
+    editorDraft = null;
+    editingFieldId = null;
+    elements.fieldEditor.hidden = true;
+    elements.fieldListView.hidden = false;
+    elements.fieldStatus.textContent = "";
+    renderConfiguredFields();
   }
 
   function populateForm(date) {
     const key = localDateKey(date);
     const saved = entries[key];
     elements.entryDate.value = key;
-    selectedGrade = saved?.mood ?? null;
+    selectedGrade = saved?.grade ?? null;
     elements.saveLabel.textContent = saved ? "Update entry" : "Save entry";
     elements.moodError.hidden = true;
     elements.entryForm.reset();
     elements.entryDate.value = key;
-    renderDailyFields(saved || {});
-    elements.detailsCard.open = Boolean(saved && Object.keys(saved).some((keyName) => keyName !== "updatedAt" && keyName !== "mood"));
+    renderDailyFields(saved?.values || {});
+    document.querySelector("#details-card").open = Boolean(saved && Object.keys(saved.values || {}).length);
     renderMoodOptions();
   }
 
@@ -681,17 +888,15 @@ const DEVICE_PIN_ITERATIONS = 310000;
     elements.todayLabel.textContent = formatDate(today, { weekday: "long", month: "long", day: "numeric" }).toUpperCase();
     elements.logButtonLabel.textContent = saved ? "Update today’s entry" : "Log the day";
     elements.logButtonDate.textContent = saved ? "You’ve checked in today" : formatDate(today, { month: "long", day: "numeric" });
-    const dailyEntries = Object.entries(entries).filter(([entryDate, record]) => entryDate !== SCHEMA_ENTRY_DATE && isDailyRecord(record));
-    const dayCount = dailyEntries.length;
-    elements.entryCount.innerHTML = `${dayCount}<span> ${dayCount === 1 ? "day" : "days"}</span>`;
+    elements.entryCount.innerHTML = `${Object.keys(entries).length}<span> ${Object.keys(entries).length === 1 ? "day" : "days"}</span>`;
     elements.recentMoods.replaceChildren();
-    const recent = dailyEntries.sort(([a], [b]) => b.localeCompare(a)).slice(0, 14);
+    const recent = Object.entries(entries).sort(([a], [b]) => b.localeCompare(a)).slice(0, 14);
     for (const [date, record] of recent) {
-      const mood = moodForValue(record.mood);
+      const mood = moodForGrade(record.grade);
       const dot = document.createElement("span");
       dot.className = "recent-dot";
-      dot.style.backgroundColor = mood?.color || "#92958f";
-      dot.title = `${formatDate(parseDateKey(date))} · ${mood?.label || "Check-in"}`;
+      dot.style.backgroundColor = mood.color;
+      dot.title = `${formatDate(parseDateKey(date))} · ${mood.name}`;
       elements.recentMoods.append(dot);
     }
     elements.recentLabel.textContent = recent.length ? `${recent.length === 1 ? "Your latest check-in" : `${recent.length} recent check-ins`} · ${recent[0][0] === key ? "including today" : formatDate(parseDateKey(recent[0][0]), { month: "short", day: "numeric" })}` : "Your first check-in is waiting.";
@@ -699,32 +904,30 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   function renderLegend() {
     elements.moodLegend.replaceChildren();
-    for (const mood of [...(moodField()?.options || [])].sort((a, b) => a.value - b.value)) {
+    for (const mood of [...MOODS].reverse()) {
       const item = document.createElement("span");
       item.className = "legend-item";
-      const swatch = document.createElement("span");
-      swatch.className = "legend-swatch";
-      swatch.style.setProperty("--mood-color", mood.color);
-      item.append(swatch, document.createTextNode(`${mood.value} ${mood.label}`));
+      item.innerHTML = `<span class="legend-swatch" style="--mood-color:${mood.color}"></span>${mood.grade} ${mood.name}`;
       elements.moodLegend.append(item);
     }
   }
 
   function renderData() {
-    const dailyEntries = Object.entries(entries).filter(([date, record]) => date !== SCHEMA_ENTRY_DATE && isDailyRecord(record));
     elements.periodLabel.textContent = calendarMode === "month"
       ? formatDate(calendarAnchor, { month: "long", year: "numeric" })
       : String(calendarAnchor.getFullYear());
     elements.calendarHeading.textContent = calendarMode === "month"
       ? formatDate(calendarAnchor, { month: "long", year: "numeric" })
       : `Your ${calendarAnchor.getFullYear()} at a glance`;
-    const matching = dailyEntries.filter(([date]) => calendarMode === "month"
+    const matching = Object.entries(entries).filter(([date]) => calendarMode === "month"
       ? date.startsWith(`${calendarAnchor.getFullYear()}-${String(calendarAnchor.getMonth() + 1).padStart(2, "0")}`)
       : date.startsWith(`${calendarAnchor.getFullYear()}-`));
     elements.calendarEntryCount.textContent = `${matching.length} ${matching.length === 1 ? "entry" : "entries"}`;
     const periodRecords = matching.map(([, record]) => record);
-    const avgMood = averageFieldValue(periodRecords, "mood");
-    const avgSleep = averageFieldValue(periodRecords, "sleep");
+    const avgMood = periodRecords.length ? periodRecords.reduce((sum, item) => sum + item.grade, 0) / periodRecords.length : null;
+    const sleepField = fieldSchema.fields.find((field) => field.id === "hours-of-sleep");
+    const sleepValues = sleepField ? periodRecords.map((record) => Number(record.values?.[sleepField.id])).filter(Number.isFinite) : [];
+    const avgSleep = sleepValues.length ? sleepValues.reduce((sum, value) => sum + value, 0) / sleepValues.length : null;
     elements.dataSummary.innerHTML = `<span class="summary-chip"><strong>${matching.length}</strong> ${matching.length === 1 ? "day logged" : "days logged"}</span><span class="summary-chip"><strong>${avgMood === null ? "—" : avgMood.toFixed(1)}</strong> average mood</span><span class="summary-chip"><strong>${avgSleep === null ? "—" : `${avgSleep.toFixed(1)}h`}</strong> average sleep</span>`;
     renderCalendar();
     renderLegend();
@@ -735,18 +938,16 @@ const DEVICE_PIN_ITERATIONS = 310000;
     day.type = "button";
     day.className = compact ? "heat-cell" : "day-cell";
     const key = localDateKey(date);
-    if (key === SCHEMA_ENTRY_DATE) entry = null;
-    if (!isDailyRecord(entry)) entry = null;
-    const mood = entry ? moodForValue(entry.mood) : null;
     day.setAttribute("aria-label", entry
-      ? `${formatDate(date)}, ${mood?.label || "Check-in"}${compact ? "" : entry.mood === undefined ? "" : `, mood ${entry.mood}`}`
+      ? `${formatDate(date)}, ${moodForGrade(entry.grade).name}${compact ? "" : `, grade ${entry.grade}`}`
       : `${formatDate(date)}, no entry`);
     if (!compact) day.textContent = String(date.getDate());
     if (entry) {
+      const mood = moodForGrade(entry.grade);
       day.classList.add("logged");
-      day.style.setProperty("--day-color", mood?.color || "#92958f");
-      day.style.setProperty("--day-text", "#fff");
-      day.title = `${formatDate(date)} · ${mood?.label || "Check-in"}`;
+      day.style.setProperty("--day-color", mood.color);
+      day.style.setProperty("--day-text", entry.grade === 1 || entry.grade === 2 ? "#fff" : "#26342b");
+      day.title = `${formatDate(date)} · ${mood.name}`;
     }
     if (key === localDateKey(new Date())) day.classList.add("today");
     day.addEventListener("click", () => {
@@ -832,40 +1033,97 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   function renderMetricOptions() {
     elements.metricOptions.replaceChildren();
-    for (const field of schema) {
+    const metaEye = document.querySelector("#analysis-meta-eye");
+    const hiddenExists = fieldSchema.moodHiddenInAnalysis || fieldSchema.fields.some((field) => field.hiddenInAnalysis);
+    metaEye.textContent = hiddenExists ? "◉" : "◎";
+    metaEye.setAttribute("aria-label", hiddenExists ? "Show hidden fields" : "Hide all fields");
+    metaEye.title = hiddenExists ? "Show hidden fields" : "Hide all fields";
+    const metrics = [MOOD_METRIC, ...fieldSchema.fields.filter((field) => field.type !== "text").map((field) => ({
+      key: field.id,
+      fieldId: field.id,
+      label: field.title,
+      color: field.type === "yesno" ? "#ae6b79" : field.colors?.[Math.round((field.min + field.max) / 2)] || "#668da0",
+      min: 0,
+      max: field.type === "yesno" ? 1 : 9,
+      type: field.type
+    }))];
+    const controls = [{ ...MOOD_METRIC, hiddenInAnalysis: fieldSchema.moodHiddenInAnalysis, canDelete: false },
+      ...fieldSchema.fields.map((field) => ({ ...metrics.find((metric) => metric.fieldId === field.id) || {
+        key: field.id, fieldId: field.id, label: field.title, color: "#879084", type: field.type
+      }, hiddenInAnalysis: field.hiddenInAnalysis, canDelete: true }))];
+    for (const metric of controls) {
+      const row = document.createElement("div");
+      row.className = "analysis-field-row";
       const label = document.createElement("label");
       label.className = "metric-option";
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.value = field.id;
-      checkbox.checked = ["mood", "master", "sleep"].includes(field.id);
-      checkbox.addEventListener("change", renderAnalysis);
+      label.style.setProperty("--metric-color", metric.color);
+      if (metric.type !== "text") {
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.value = metric.key;
+        checkbox.checked = selectedMetricIds.includes(metric.key) && !metric.hiddenInAnalysis;
+        checkbox.disabled = Boolean(metric.hiddenInAnalysis);
+        checkbox.addEventListener("change", () => {
+          selectedMetricIds = [...elements.metricOptions.querySelectorAll("input:checked")].map((input) => input.value);
+          renderAnalysis();
+        });
+        label.append(checkbox);
+      }
       const text = document.createElement("span");
-      text.textContent = field.title;
-      label.append(checkbox, text);
-      elements.metricOptions.append(label);
+      text.textContent = metric.label;
+      label.append(text);
+      const eye = document.createElement("button");
+      eye.type = "button";
+      eye.className = "analysis-field-action";
+      eye.dataset.hidden = String(Boolean(metric.hiddenInAnalysis));
+      eye.textContent = metric.hiddenInAnalysis ? "◌" : "◉";
+      eye.setAttribute("aria-label", `${metric.hiddenInAnalysis ? "Show" : "Hide"} ${metric.label} in analysis`);
+      eye.title = eye.getAttribute("aria-label");
+      eye.addEventListener("click", async () => {
+        const next = schemaCopy();
+        if (metric.fieldId) {
+          const field = next.fields.find((item) => item.id === metric.fieldId);
+          field.hiddenInAnalysis = !field.hiddenInAnalysis;
+        } else {
+          next.moodHiddenInAnalysis = !next.moodHiddenInAnalysis;
+        }
+        try {
+          await saveSchema(next);
+        } catch (error) {
+          setStatus(`Analysis visibility could not be saved: ${error.message}`, true);
+        }
+      });
+      row.append(label, eye);
+      if (metric.canDelete) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "analysis-field-action delete-analysis-field";
+        remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
+        remove.setAttribute("aria-label", `Permanently delete ${metric.label} data`);
+        remove.title = remove.getAttribute("aria-label");
+        remove.addEventListener("click", () => {
+          pendingDataDeletionId = metric.fieldId;
+          elements.confirmDeleteDataCheckbox.checked = false;
+          elements.confirmDeleteDataButton.disabled = true;
+          elements.deleteDataError.hidden = true;
+          elements.confirmDeleteDataDialog.showModal();
+        });
+        row.append(remove);
+      }
+      elements.metricOptions.append(row);
     }
   }
 
-  function fieldValue(record, field) {
-    if (!record || record[field.id] === undefined || record[field.id] === "") return null;
-    if (field.type === "yesno") return record[field.id] === "yes" ? 1 : record[field.id] === "no" ? 0 : null;
-    if (field.type === "text") return null;
-    const value = Number(record[field.id]);
-    return Number.isFinite(value) ? value : null;
+  function metricValue(record, metric) {
+    if (!record) return null;
+    const value = metric.fieldId ? record.values?.[metric.fieldId] : record.grade;
+    if (metric.type === "yesno") return value === "yes" ? 1 : value === "no" ? 0 : null;
+    const numeric = Number(value);
+    return value !== undefined && value !== "" && Number.isFinite(numeric) ? numeric : null;
   }
 
-  function averageFieldValue(records, fieldId) {
-    const field = schema.find((candidate) => candidate.id === fieldId);
-    if (!field) return null;
-    const values = records.map((record) => fieldValue(record, field)).filter((value) => value !== null);
-    return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
-  }
-
-  function normalizeValue(field, value) {
-    if (field.type === "mood") return ((value - 1) / 8) * 6;
-    if (field.type === "yesno") return value * 6;
-    return (value / 9) * 6;
+  function normalizeValue(metric, value) {
+    return ((value - metric.min) / (metric.max - metric.min)) * 6;
   }
 
   function getAnalysisPoints() {
@@ -873,7 +1131,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     if (analysisMode === "year") {
       return MONTHS_SHORT.map((label, month) => {
         const records = Object.entries(entries)
-          .filter(([date, record]) => date !== SCHEMA_ENTRY_DATE && date.startsWith(`${year}-${String(month + 1).padStart(2, "0")}`) && Object.keys(record).some((key) => key !== "updatedAt"))
+          .filter(([date]) => date.startsWith(`${year}-${String(month + 1).padStart(2, "0")}`))
           .map(([, record]) => record);
         return { label, records, title: `${label} ${year}` };
       });
@@ -883,8 +1141,13 @@ const DEVICE_PIN_ITERATIONS = 310000;
     return Array.from({ length: count }, (_, index) => {
       const date = new Date(year, month, index + 1, 12);
       const key = localDateKey(date);
-      return { label: String(index + 1), records: key !== SCHEMA_ENTRY_DATE && isDailyRecord(entries[key]) ? [entries[key]] : [], title: formatDate(date, { month: "short", day: "numeric" }) };
+      return { label: String(index + 1), records: entries[key] ? [entries[key]] : [], title: formatDate(date, { month: "short", day: "numeric" }) };
     });
+  }
+
+  function averageFor(records, metric) {
+    const values = records.map((record) => metricValue(record, metric)).filter((value) => value !== null);
+    return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
   }
 
   function createSvgElement(tag, attributes = {}) {
@@ -893,16 +1156,12 @@ const DEVICE_PIN_ITERATIONS = 310000;
     return node;
   }
 
-  function drawChart(points, selectedFields) {
+  function drawChart(points, selectedMetrics) {
     const svg = elements.analysisChart;
     svg.replaceChildren();
-    const chartFields = selectedFields.filter((field) => field.type !== "text");
-    const populated = chartFields.some((field) => points.some((point) => averageFieldValue(point.records, field.id) !== null));
+    const populated = selectedMetrics.some((metric) => points.some((point) => averageFor(point.records, metric) !== null));
     if (!populated) {
-      const empty = document.createElement("div");
-      empty.className = "chart-empty";
-      empty.textContent = "Nothing to compare just yet. Save a few entries with the details you want to explore.";
-      elements.chartWrap.replaceChildren(empty);
+      elements.chartWrap.innerHTML = '<div class="chart-empty">Nothing to compare just yet.<br>Save a few entries with the details you want to explore.</div>';
       return;
     }
     if (!svg.isConnected) {
@@ -917,7 +1176,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     const x = (index) => margin.left + (points.length <= 1 ? chartWidth / 2 : (index / (points.length - 1)) * chartWidth);
     const y = (value) => margin.top + (1 - value / 6) * chartHeight;
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    svg.setAttribute("aria-label", `${chartFields.map((field) => field.title).join(", ")} across ${analysisMode === "month" ? "days" : "months"}`);
+    svg.setAttribute("aria-label", `${selectedMetrics.map((metric) => metric.label).join(", ")} across ${analysisMode === "month" ? "days" : "months"}`);
     for (let tick = 0; tick <= 4; tick += 1) {
       const value = tick * 1.5;
       const lineY = y(value);
@@ -935,89 +1194,37 @@ const DEVICE_PIN_ITERATIONS = 310000;
       svg.append(label);
     });
 
-    for (const field of chartFields) {
-      const lineColor = field.type === "mood" ? moodField()?.options[0]?.color || "#657b62" : "#758078";
+    for (const metric of selectedMetrics) {
       let segment = [];
       const drawSegment = () => {
         if (segment.length > 1) {
           const polyline = createSvgElement("polyline", {
             points: segment.map((point) => `${point.x},${point.y}`).join(" "),
-            fill: "none", stroke: lineColor, "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round"
+            fill: "none", stroke: metric.color, "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round"
           });
           svg.append(polyline);
         }
-        if (field.type === "mood") {
-          for (const point of segment) {
-            const circle = createSvgElement("circle", { cx: point.x, cy: point.y, r: 3, fill: "#fffefa", stroke: lineColor, "stroke-width": 2 });
-            const title = createSvgElement("title");
-            title.textContent = `${point.title} · ${field.title}: ${point.raw}`;
-            circle.append(title);
-            svg.append(circle);
-          }
+        for (const point of segment) {
+          const circle = createSvgElement("circle", { cx: point.x, cy: point.y, r: 3, fill: "#fffefa", stroke: metric.color, "stroke-width": 2 });
+          const title = createSvgElement("title");
+          title.textContent = `${point.title} · ${metric.label}: ${point.raw}`;
+          circle.append(title);
+          svg.append(circle);
         }
         segment = [];
       };
       points.forEach((point, index) => {
-        const average = averageFieldValue(point.records, field.id);
+        const average = averageFor(point.records, metric);
         if (average === null) {
           drawSegment();
           return;
         }
-        const raw = field.type === "yesno" ? average === 1 ? "Yes" : "No" : `${average.toFixed(1)}${field.id === "sleep" ? "h" : ""}`;
-        segment.push({ x: x(index), y: y(normalizeValue(field, average)), title: point.title, raw });
+        const raw = metric.type === "yesno"
+          ? (average === 1 ? "Yes" : average === 0 ? "No" : `${Math.round(average * 100)}%`)
+          : average.toFixed(1);
+        segment.push({ x: x(index), y: y(normalizeValue(metric, average)), title: point.title, raw });
       });
       drawSegment();
-    }
-  }
-
-  function formatFieldValue(field, value) {
-    if (field.type === "mood") {
-      const option = field.options.find((candidate) => candidate.value === Number(value));
-      return option ? `${option.value} · ${option.label}` : `Mood ${value}`;
-    }
-    if (field.type === "scale") {
-      const numeric = Number(value);
-      const label = numeric >= field.min && numeric <= field.max ? field.labels[numeric - field.min] : "";
-      return `${numeric}${label ? ` · ${label}` : ""}${field.id === "sleep" ? " hours" : ""}`;
-    }
-    if (field.type === "yesno") return value === "yes" ? "Yes" : "No";
-    return String(value);
-  }
-
-  function renderAnalysisRecords(records, selectedFields) {
-    elements.analysisRecords.replaceChildren();
-    for (const field of selectedFields) {
-      const section = document.createElement("section");
-      section.className = "analysis-record-group";
-      const heading = document.createElement("h3");
-      heading.textContent = field.title;
-      section.append(heading);
-      let found = false;
-      for (const [date, record] of records) {
-        const value = record[field.id];
-        if (date === SCHEMA_ENTRY_DATE || value === undefined || value === "") continue;
-        found = true;
-        const row = document.createElement("div");
-        row.className = "analysis-record";
-        const description = document.createElement("span");
-        description.textContent = `${formatDate(parseDateKey(date))} · ${formatFieldValue(field, value)}`;
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "delete-data-button";
-        remove.setAttribute("aria-label", `Delete ${field.title} data for ${date}`);
-        remove.title = "Delete this data permanently";
-        remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5"/></svg>';
-        remove.addEventListener("click", () => openDataDeleteDialog(date, field.id));
-        row.append(description, remove);
-        section.append(row);
-      }
-      if (!found) {
-        const empty = document.createElement("p");
-        empty.className = "analysis-record-empty";
-        empty.textContent = "No recorded data in this period.";
-        section.append(empty);
-      }
-      elements.analysisRecords.append(section);
     }
   }
 
@@ -1028,28 +1235,36 @@ const DEVICE_PIN_ITERATIONS = 310000;
     elements.analysisPeriodLabel.textContent = label;
     elements.chartHeading.textContent = analysisMode === "month" ? `Day by day · ${label}` : `Month by month · ${label}`;
     const points = getAnalysisPoints();
-    const selectedFields = [...elements.metricOptions.querySelectorAll("input:checked")]
-      .map((checkbox) => schema.find((field) => field.id === checkbox.value))
+    const availableMetrics = [MOOD_METRIC, ...fieldSchema.fields.filter((field) => field.type !== "text").map((field) => ({
+      key: field.id,
+      fieldId: field.id,
+      label: field.title,
+      color: field.type === "yesno" ? "#ae6b79" : field.colors?.[Math.round((field.min + field.max) / 2)] || "#668da0",
+      min: 0,
+      max: field.type === "yesno" ? 1 : 9,
+      type: field.type
+    }))];
+    const selectedMetrics = [...elements.metricOptions.querySelectorAll("input:checked")]
+      .map((checkbox) => availableMetrics.find((metric) => metric.key === checkbox.value))
       .filter(Boolean);
     const periodRecords = points.flatMap((point) => point.records);
     elements.chartEntryCount.textContent = `${periodRecords.length} ${periodRecords.length === 1 ? "entry" : "entries"}`;
     elements.chartLegend.replaceChildren();
-    for (const field of selectedFields) {
-      if (field.type === "text") continue;
+    for (const metric of selectedMetrics) {
       const item = document.createElement("span");
       item.className = "chart-legend-item";
-      if (field.type === "mood") {
-        const swatch = document.createElement("span");
-        swatch.className = "chart-legend-swatch";
-        swatch.style.backgroundColor = moodField()?.options[0]?.color || "#657b62";
-        item.append(swatch);
-      }
-      item.append(document.createTextNode(field.title));
+      item.style.setProperty("--metric-color", metric.color);
+      const swatch = document.createElement("span");
+      swatch.className = "chart-legend-swatch";
+      const text = document.createElement("span");
+      text.textContent = metric.label;
+      item.append(swatch, text);
       elements.chartLegend.append(item);
     }
     elements.analysisStats.replaceChildren();
-    const moodAverage = averageFieldValue(periodRecords, "mood");
-    const sleepAverage = averageFieldValue(periodRecords, "sleep");
+    const moodAverage = averageFor(periodRecords, MOOD_METRIC);
+    const sleepMetric = availableMetrics.find((metric) => metric.fieldId === "hours-of-sleep");
+    const sleepAverage = sleepMetric ? averageFor(periodRecords, sleepMetric) : null;
     const stats = [
       [String(periodRecords.length), periodRecords.length === 1 ? "day logged" : "days logged"],
       [moodAverage === null ? "—" : moodAverage.toFixed(1), "average mood"],
@@ -1064,411 +1279,13 @@ const DEVICE_PIN_ITERATIONS = 310000;
     if (elements.chartWrap.querySelector(".chart-empty")) {
       elements.chartWrap.replaceChildren(elements.analysisChart);
     }
-    drawChart(points, selectedFields);
-    const recordMap = new Map();
-    for (const point of points) {
-      for (const [date, record] of Object.entries(entries)) {
-        if (date !== SCHEMA_ENTRY_DATE && point.records.includes(record)) recordMap.set(date, record);
-      }
-    }
-    renderAnalysisRecords([...recordMap.entries()].sort(([a], [b]) => b.localeCompare(a)), selectedFields);
-  }
-
-  function renderFieldManager() {
-    elements.fieldManagerList.replaceChildren();
-    schema.filter((field) => !field.deletedFromForm).forEach((field, index, activeFields) => {
-      const item = document.createElement("article");
-      item.className = "field-manager-item";
-      item.draggable = true;
-      item.dataset.fieldId = field.id;
-      const summary = document.createElement("div");
-      summary.className = "field-manager-summary";
-      const titleWrap = document.createElement("div");
-      const title = document.createElement("strong");
-      title.textContent = field.title;
-      const badge = document.createElement("span");
-      badge.className = "field-type-badge";
-      badge.textContent = { mood: "Moods 1–9", scale: "Scale 0–9", yesno: "Yes/No", text: "Text" }[field.type];
-      titleWrap.append(title, badge);
-      const actions = document.createElement("div");
-      actions.className = "field-manager-actions";
-      const up = document.createElement("button");
-      up.type = "button";
-      up.className = "icon-button reorder-button";
-      up.textContent = "↑";
-      up.setAttribute("aria-label", `Move ${field.title} up`);
-      up.disabled = index === 0;
-      up.addEventListener("click", () => void moveField(field.id, -1));
-      const down = document.createElement("button");
-      down.type = "button";
-      down.className = "icon-button reorder-button";
-      down.textContent = "↓";
-      down.setAttribute("aria-label", `Move ${field.title} down`);
-      down.disabled = index === activeFields.length - 1;
-      down.addEventListener("click", () => void moveField(field.id, 1));
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "button button-secondary manager-action-button";
-      edit.textContent = "Edit";
-      edit.addEventListener("click", () => openFieldEditor(field));
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "button button-outline manager-action-button";
-      remove.textContent = "Delete (remove from form)";
-      remove.addEventListener("click", () => openFieldDeleteDialog(field));
-      actions.append(up, down, edit, remove);
-      summary.append(titleWrap, actions);
-      item.append(summary);
-      item.addEventListener("dragstart", (event) => {
-        event.dataTransfer?.setData("text/plain", field.id);
-        if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-      });
-      item.addEventListener("dragover", (event) => event.preventDefault());
-      item.addEventListener("drop", (event) => {
-        event.preventDefault();
-        const draggedId = event.dataTransfer?.getData("text/plain");
-        if (draggedId && draggedId !== field.id) void reorderFields(draggedId, field.id);
-      });
-      elements.fieldManagerList.append(item);
-    });
-  }
-
-  async function persistManagedSchema(nextSchema) {
-    try {
-      await saveSchema(nextSchema);
-      renderFieldManager();
-      elements.fieldManagerStatus.textContent = "Field settings saved.";
-      elements.fieldManagerStatus.dataset.error = "false";
-      return true;
-    } catch (error) {
-      elements.fieldManagerStatus.textContent = `Field settings could not be saved: ${error.message}`;
-      elements.fieldManagerStatus.dataset.error = "true";
-      return false;
-    }
-  }
-
-  async function moveField(fieldId, offset) {
-    const active = schema.filter((field) => !field.deletedFromForm);
-    const from = active.findIndex((field) => field.id === fieldId);
-    const to = from + offset;
-    if (from < 0 || to < 0 || to >= active.length) return;
-    [active[from], active[to]] = [active[to], active[from]];
-    const inactive = schema.filter((field) => field.deletedFromForm);
-    await persistManagedSchema([...active, ...inactive]);
-  }
-
-  async function reorderFields(draggedId, targetId) {
-    const active = schema.filter((field) => !field.deletedFromForm);
-    const from = active.findIndex((field) => field.id === draggedId);
-    const to = active.findIndex((field) => field.id === targetId);
-    if (from < 0 || to < 0) return;
-    const [field] = active.splice(from, 1);
-    active.splice(to, 0, field);
-    await persistManagedSchema([...active, ...schema.filter((candidate) => candidate.deletedFromForm)]);
-  }
-
-  function openFieldDeleteDialog(field) {
-    pendingFieldDeleteId = field.id;
-    elements.confirmFieldDeleteMessage.textContent = `“${field.title}” will be removed from future daily logs while its recorded data remains available in Detailed Analysis.`;
-    elements.confirmFieldDeleteDialog.showModal();
-  }
-
-  function editorLabels() {
-    if (!fieldEditorDraft) return [];
-    if (fieldEditorDraft.type === "mood") return fieldEditorDraft.options || [];
-    if (fieldEditorDraft.type === "scale") return fieldEditorDraft.labels || [];
-    return [];
-  }
-
-  function renderFieldTypeOptions() {
-    const type = elements.fieldType.value;
-    const field = fieldEditorDraft;
-    elements.fieldTypeOptions.replaceChildren();
-    if (type === "mood") {
-      const options = document.createElement("div");
-      options.className = "mood-editor-options";
-      const activeOptions = new Map((field?.options || []).map((option) => [option.value, option]));
-      for (let value = 1; value <= 9; value += 1) {
-        const option = activeOptions.get(value) || { value, label: `Mood ${value}`, color: MOOD_PALETTE[0].colors[Math.min(value - 1, 4)] };
-        const row = document.createElement("div");
-        row.className = "mood-editor-row";
-        const active = document.createElement("input");
-        active.type = "checkbox";
-        active.checked = activeOptions.has(value);
-        active.setAttribute("aria-label", `Use mood value ${value}`);
-        const number = document.createElement("span");
-        number.className = "mood-editor-value";
-        number.textContent = String(value);
-        const label = document.createElement("input");
-        label.type = "text";
-        label.maxLength = 48;
-        label.value = option.label;
-        label.setAttribute("aria-label", `Label for mood ${value}`);
-        const colorControl = document.createElement("div");
-        colorControl.className = "mood-color-control";
-        const colorButton = document.createElement("button");
-        colorButton.type = "button";
-        colorButton.className = "mood-color-button";
-        colorButton.style.backgroundColor = option.color;
-        colorButton.setAttribute("aria-label", `Choose color for mood ${value}`);
-        const palette = document.createElement("div");
-        palette.className = "color-palette";
-        palette.hidden = true;
-        for (const group of MOOD_PALETTE) {
-          const groupSection = document.createElement("section");
-          const groupTitle = document.createElement("strong");
-          groupTitle.textContent = group.group;
-          groupSection.append(groupTitle);
-          const swatches = document.createElement("div");
-          swatches.className = "color-palette-swatches";
-          for (const color of group.colors) {
-            const swatch = document.createElement("button");
-            swatch.type = "button";
-            swatch.className = "palette-swatch";
-            swatch.style.backgroundColor = color;
-            swatch.setAttribute("aria-label", color);
-            swatch.title = color;
-            swatch.addEventListener("click", () => {
-              colorButton.style.backgroundColor = color;
-              colorButton.dataset.color = color;
-              palette.hidden = true;
-            });
-            swatches.append(swatch);
-          }
-          groupSection.append(swatches);
-          palette.append(groupSection);
-        }
-        colorButton.addEventListener("click", () => { palette.hidden = !palette.hidden; });
-        colorControl.append(colorButton, palette);
-        row.append(active, number, label, colorControl);
-        options.append(row);
-      }
-      elements.fieldTypeOptions.append(options);
-      return;
-    }
-    if (type === "scale") {
-      const range = document.createElement("div");
-      range.className = "scale-range-editor";
-      const minLabel = document.createElement("label");
-      minLabel.className = "field";
-      minLabel.textContent = "From";
-      const min = document.createElement("select");
-      min.id = "scale-min";
-      const maxLabel = document.createElement("label");
-      maxLabel.className = "field";
-      maxLabel.textContent = "To";
-      const max = document.createElement("select");
-      max.id = "scale-max";
-      for (let value = 0; value <= 9; value += 1) {
-        for (const select of [min, max]) {
-          const option = document.createElement("option");
-          option.value = String(value);
-          option.textContent = String(value);
-          select.append(option);
-        }
-      }
-      min.value = String(field?.min ?? 0);
-      max.value = String(field?.max ?? 9);
-      range.append(minLabel, min, maxLabel, max);
-      const labels = document.createElement("div");
-      labels.className = "scale-label-editor";
-      const labelValues = new Map((field?.labels || []).map((label, index) => [Number(field.min) + index, label]));
-      const renderLabels = () => {
-        labels.querySelectorAll("[data-scale-label]").forEach((input) => labelValues.set(Number(input.dataset.scaleLabel), input.value));
-        labels.replaceChildren();
-        const from = Number(min.value);
-        const to = Math.max(from, Number(max.value));
-        if (Number(max.value) < from) max.value = min.value;
-        for (let value = from; value <= to; value += 1) {
-          const label = document.createElement("label");
-          label.className = "field";
-          label.textContent = `Label for ${value}`;
-          const input = document.createElement("input");
-          input.type = "text";
-          input.maxLength = 48;
-          input.dataset.scaleLabel = String(value);
-          input.value = labelValues.get(value) || "";
-          input.addEventListener("input", () => labelValues.set(value, input.value));
-          label.append(input);
-          labels.append(label);
-        }
-      };
-      min.addEventListener("change", renderLabels);
-      max.addEventListener("change", renderLabels);
-      renderLabels();
-      elements.fieldTypeOptions.append(range, labels);
-      return;
-    }
-    if (type === "text") {
-      const label = document.createElement("label");
-      label.className = "field";
-      label.textContent = "Default size";
-      const size = document.createElement("select");
-      size.id = "text-size";
-      size.innerHTML = '<option value="small">Small</option><option value="big">Big</option>';
-      size.value = field?.size || "small";
-      label.append(size);
-      elements.fieldTypeOptions.append(label);
-    }
-  }
-
-  function openFieldEditor(field = null) {
-    editingFieldId = field?.id || null;
-    const editingType = field?.type || (schema.some((candidate) => candidate.type === "mood") ? "scale" : "mood");
-    fieldEditorDraft = field ? structuredClone(field) : {
-      type: editingType,
-      min: 0,
-      max: 9,
-      labels: Array.from({ length: 10 }, (_, index) => String(index)),
-      options: [],
-      size: "small"
-    };
-    elements.fieldEditor.reset();
-    elements.fieldEditor.hidden = false;
-    elements.fieldEditorTitle.textContent = field ? "Edit field" : "Add a field";
-    elements.fieldType.value = editingType;
-    elements.fieldType.disabled = Boolean(field);
-    const moodTypeOption = elements.fieldType.querySelector('option[value="mood"]');
-    moodTypeOption.disabled = !field && schema.some((candidate) => candidate.type === "mood");
-    elements.fieldTitle.value = field?.title || "";
-    renderFieldTypeOptions();
-    elements.fieldTitle.focus();
-  }
-
-  function closeFieldEditor() {
-    elements.fieldEditor.reset();
-    elements.fieldEditor.hidden = true;
-    elements.fieldType.disabled = false;
-    elements.fieldTypeOptions.replaceChildren();
-    editingFieldId = null;
-    fieldEditorDraft = null;
-  }
-
-  function readFieldEditorValue() {
-    const type = elements.fieldType.value;
-    const field = { id: editingFieldId || crypto.randomUUID(), type, title: elements.fieldTitle.value.trim(), deletedFromForm: false };
-    if (type === "mood") {
-      const rows = [...elements.fieldTypeOptions.querySelectorAll(".mood-editor-row")];
-      field.options = rows.filter((row) => row.querySelector('input[type="checkbox"]').checked).map((row) => ({
-        value: Number(row.querySelector(".mood-editor-value").textContent),
-        label: row.querySelector('input[type="text"]').value.trim(),
-        color: row.querySelector(".mood-color-button").dataset.color || getComputedStyle(row.querySelector(".mood-color-button")).backgroundColor
-      })).map((option) => ({
-        ...option,
-        color: /^#[0-9a-f]{6}$/i.test(option.color) ? option.color : rgbToHex(option.color)
-      }));
-      if (!field.options.length) throw new Error("Choose at least one active mood value.");
-      if (field.options.some((option) => !option.label)) throw new Error("Give each active mood a label.");
-    } else if (type === "scale") {
-      field.min = Number(elements.fieldTypeOptions.querySelector("#scale-min").value);
-      field.max = Number(elements.fieldTypeOptions.querySelector("#scale-max").value);
-      field.labels = [...elements.fieldTypeOptions.querySelectorAll("[data-scale-label]")].map((input) => input.value.trim() || input.dataset.scaleLabel);
-    } else if (type === "text") {
-      field.size = elements.fieldTypeOptions.querySelector("#text-size").value;
-    }
-    if (!field.title) throw new Error("Enter a title or question for this field.");
-    return field;
-  }
-
-  function rgbToHex(value) {
-    const match = value.match(/\d+/g);
-    return match?.length >= 3 ? `#${match.slice(0, 3).map((part) => Number(part).toString(16).padStart(2, "0")).join("")}` : "#657b62";
-  }
-
-  async function saveFieldEditor(event) {
-    event.preventDefault();
-    try {
-      const field = readFieldEditorValue();
-      const next = [...schema];
-      const index = next.findIndex((candidate) => candidate.id === field.id);
-      if (index >= 0) next[index] = { ...field, deletedFromForm: next[index].deletedFromForm };
-      else next.push(field);
-      if (await persistManagedSchema(next)) closeFieldEditor();
-    } catch (error) {
-      elements.fieldManagerStatus.textContent = error.message;
-      elements.fieldManagerStatus.dataset.error = "true";
-    }
-  }
-
-  function openDataDeleteDialog(date, fieldId) {
-    pendingDelete = { date, fieldId };
-    elements.confirmDeleteCheck.checked = false;
-    elements.confirmDeleteButton.disabled = true;
-    elements.confirmDeleteStatus.textContent = "";
-    elements.confirmDeleteStatus.dataset.error = "false";
-    elements.confirmDeleteDialog.showModal();
-  }
-
-  function clearUnlockedState() {
-    masterKey = null;
-    entries = {};
-    schema = [];
-    selectedGrade = null;
-    pendingDelete = null;
-    pendingFieldDeleteId = null;
-    editingFieldId = null;
-    fieldEditorDraft = null;
-    elements.entryForm.reset();
-    elements.dailyFields.replaceChildren();
-    elements.moodOptions.replaceChildren();
-    elements.metricOptions.replaceChildren();
-    elements.moodLegend.replaceChildren();
-    elements.calendarContent.replaceChildren();
-    elements.dataSummary.replaceChildren();
-    elements.recentMoods.replaceChildren();
-    elements.analysisRecords.replaceChildren();
-    elements.analysisStats.replaceChildren();
-    elements.chartLegend.replaceChildren();
-    elements.analysisChart.replaceChildren();
-    elements.chartWrap.replaceChildren(elements.analysisChart);
-    document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
-    elements.fieldManagerList.replaceChildren();
-    elements.fieldManagerStatus.textContent = "";
-    elements.fieldEditor.reset();
-    elements.fieldEditor.hidden = true;
-    elements.fieldType.disabled = false;
-    elements.fieldTypeOptions.replaceChildren();
-    document.querySelector("#mood-label").textContent = "Your mood";
-    elements.chartHeading.textContent = "";
-    elements.entryCount.textContent = "0 days";
-    elements.recentLabel.textContent = "";
-    elements.calendarEntryCount.textContent = "";
-    elements.chartEntryCount.textContent = "";
-    elements.pinInput.value = "";
-    elements.pinCreate.value = "";
-    elements.pinConfirm.value = "";
-    elements.unlockPassword.value = "";
-  }
-
-  async function deleteFieldData() {
-    if (!pendingDelete || pendingDelete.date === SCHEMA_ENTRY_DATE) return;
-    const { date, fieldId } = pendingDelete;
-    const record = { ...(entries[date] || {}) };
-    delete record[fieldId];
-    record.updatedAt = new Date().toISOString();
-    await saveCloudEntries({ [date]: record });
-    const field = schema.find((candidate) => candidate.id === fieldId);
-    const remains = Object.entries(entries).some(([entryDate, entry]) =>
-      entryDate !== SCHEMA_ENTRY_DATE && entryDate !== date && entry[fieldId] !== undefined
-    );
-    if (field?.deletedFromForm && !remains) {
-      try {
-        await saveSchema(schema.filter((candidate) => candidate.id !== fieldId));
-      } catch (error) {
-        throw new Error(`The data was removed, but the retired field setting could not be purged: ${error.message}`);
-      }
-    }
-    elements.confirmDeleteDialog.close();
-    pendingDelete = null;
-    setStatus("The selected data was permanently removed.");
+    drawChart(points, selectedMetrics);
   }
 
   function showAccessScreen(screen) {
     for (const candidate of [
       elements.authScreen,
       elements.unlockScreen,
-      elements.pinScreen,
-      elements.pinSetupScreen,
       elements.recoverySetupScreen,
       elements.recoveryScreen
     ]) candidate.hidden = candidate !== screen;
@@ -1540,7 +1357,8 @@ const DEVICE_PIN_ITERATIONS = 310000;
     try {
       await unlockJournal();
     } catch (error) {
-      clearUnlockedState();
+      masterKey = null;
+      resetJournalMemory();
       showAccessScreen(elements.unlockScreen);
       setAccessStatus(elements.unlockStatus, `Encryption is set up, but your journal could not be loaded: ${error.message}`, true);
     }
@@ -1559,26 +1377,21 @@ const DEVICE_PIN_ITERATIONS = 310000;
       masterKey = await unwrapMasterKey(passwordWrapFromProfile(profile), password);
       await unlockJournal();
     } catch (error) {
-      clearUnlockedState();
-      entries = {};
+      masterKey = null;
+      resetJournalMemory();
       setAccessStatus(statusElement, `Your journal could not be unlocked: ${error.message}`, true);
     }
   }
 
   async function showSessionGate(user, password) {
-    clearUnlockedState();
     currentUser = user;
     elements.authEmail.value = user.email || "";
+    masterKey = null;
+    resetJournalMemory();
     if (password === undefined) {
-      if (hasDevicePin(user.id)) {
-        setAccessStatus(elements.pinStatus, "");
-        showAccessScreen(elements.pinScreen);
-        elements.pinInput.focus();
-      } else {
-        setAccessStatus(elements.unlockStatus, "");
-        showAccessScreen(elements.unlockScreen);
-        elements.unlockPassword.focus();
-      }
+      setAccessStatus(elements.unlockStatus, "");
+      showAccessScreen(elements.unlockScreen);
+      elements.unlockPassword.focus();
     } else {
       await unlockWithPassword(password, elements.authStatus);
     }
@@ -1586,60 +1399,9 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   async function unlockJournal() {
     await loadCloudEntries();
-    elements.unlockPassword.value = "";
-    if (!hasDevicePin()) {
-      showAccessScreen(elements.pinSetupScreen);
-      elements.pinCreate.focus();
-      return;
-    }
     showAccessScreen(null);
+    elements.unlockPassword.value = "";
     openView("home");
-  }
-
-  async function handlePinSubmit(event) {
-    event.preventDefault();
-    setAccessStatus(elements.pinStatus, "");
-    try {
-      masterKey = await unwrapDevicePin(elements.pinInput.value);
-      elements.pinInput.value = "";
-      await unlockJournal();
-    } catch (error) {
-      clearUnlockedState();
-      elements.pinInput.value = "";
-      setAccessStatus(elements.pinStatus, error.message, true);
-    }
-  }
-
-  async function handlePinSetup(event) {
-    event.preventDefault();
-    const pin = elements.pinCreate.value;
-    if (!/^\d{6,12}$/.test(pin)) {
-      setAccessStatus(elements.pinSetupStatus, "Choose a PIN with 6–12 digits.", true);
-      return;
-    }
-    if (pin !== elements.pinConfirm.value) {
-      setAccessStatus(elements.pinSetupStatus, "The PINs do not match.", true);
-      return;
-    }
-    try {
-      await saveDevicePin(pin);
-      elements.pinCreate.value = "";
-      elements.pinConfirm.value = "";
-      setAccessStatus(elements.pinSetupStatus, "");
-      showAccessScreen(null);
-      openView("home");
-    } catch (error) {
-      setAccessStatus(elements.pinSetupStatus, `The trusted-device PIN could not be saved: ${error.message}`, true);
-    }
-  }
-
-  function useAccountPassword() {
-    masterKey = null;
-    entries = {};
-    elements.pinInput.value = "";
-    setAccessStatus(elements.unlockStatus, "");
-    showAccessScreen(elements.unlockScreen);
-    elements.unlockPassword.focus();
   }
 
   async function sendPasswordReset(email, statusElement) {
@@ -1649,7 +1411,8 @@ const DEVICE_PIN_ITERATIONS = 310000;
       elements.authEmail.focus();
       return;
     }
-    const { error } = await supabaseClient.auth.resetPasswordForEmail(address, { redirectTo: REDIRECT_URL });
+    const redirectTo = `${window.location.origin}${window.location.pathname}`;
+    const { error } = await supabaseClient.auth.resetPasswordForEmail(address, { redirectTo });
     if (error) throw error;
     setAccessStatus(statusElement, "If an account exists for that email, a recovery link is on its way.");
   }
@@ -1674,7 +1437,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
         ? await supabaseClient.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: REDIRECT_URL }
+          options: { emailRedirectTo: `${window.location.origin}${window.location.pathname}` }
         })
         : await supabaseClient.auth.signInWithPassword({ email, password });
       elements.authPassword.value = "";
@@ -1747,19 +1510,21 @@ const DEVICE_PIN_ITERATIONS = 310000;
       try {
         await unlockJournal();
       } catch (error) {
-        clearUnlockedState();
+        masterKey = null;
+        resetJournalMemory();
         setAccessStatus(elements.recoveryStatus, `Your key was rewrapped under the new password, but entries could not be loaded: ${error.message}`, true);
       }
     } catch (error) {
-      clearUnlockedState();
+      masterKey = null;
       setAccessStatus(elements.recoveryStatus, `Recovery could not be completed: ${error.message}`, true);
     }
   }
 
   async function logout() {
     if (!supabaseClient) return;
-    clearUnlockedState();
+    masterKey = null;
     pendingEncryptionSetup = null;
+    resetJournalMemory();
     const { error } = await supabaseClient.auth.signOut();
     if (error) {
       if (elements.appRoot.hidden) setAccessStatus(elements.unlockStatus, `Log out failed: ${error.message}`, true);
@@ -1767,17 +1532,110 @@ const DEVICE_PIN_ITERATIONS = 310000;
       showAccessScreen(elements.unlockScreen);
       return;
     }
-    const storageKey = devicePinStorageKey();
-    if (storageKey) localStorage.removeItem(storageKey);
-    elements.pinInput.value = "";
-    elements.pinCreate.value = "";
-    elements.pinConfirm.value = "";
     currentUser = null;
     showAccessScreen(elements.authScreen);
   }
 
+  async function saveFieldFromEditor(event) {
+    event.preventDefault();
+    const title = elements.fieldTitle.value.trim();
+    if (!title) {
+      elements.fieldEditorError.textContent = "Enter a title or question for this field.";
+      elements.fieldEditorError.hidden = false;
+      elements.fieldTitle.focus();
+      return;
+    }
+    const field = { ...editorDraft, id: editingFieldId || crypto.randomUUID(), title, hiddenInAnalysis: editorDraft.hiddenInAnalysis === true, deletedFromForm: false };
+    if (field.type === "scale") {
+      field.labels = Object.fromEntries(Object.entries(field.labels || {}).filter(([, label]) => String(label).trim()).map(([value, label]) => [value, String(label).trim()]));
+      if (!Object.keys(field.labels).length) {
+        elements.fieldEditorError.textContent = "A Scale field needs at least one labeled number.";
+        elements.fieldEditorError.hidden = false;
+        return;
+      }
+    }
+    const next = schemaCopy();
+    if (editingFieldId) {
+      const index = next.fields.findIndex((item) => item.id === editingFieldId);
+      if (index < 0) throw new Error("This field no longer exists.");
+      next.fields[index] = field;
+    } else {
+      next.fields.push(field);
+    }
+    const saveButton = document.querySelector("#save-field-button");
+    saveButton.disabled = true;
+    elements.fieldEditorError.hidden = true;
+    try {
+      await saveSchema(next);
+      showFieldList();
+      elements.fieldStatus.textContent = "Your encrypted field configuration was saved.";
+    } catch (error) {
+      elements.fieldEditorError.textContent = `Field could not be saved: ${error.message}`;
+      elements.fieldEditorError.hidden = false;
+    } finally {
+      saveButton.disabled = false;
+    }
+  }
+
+  async function removeFieldFromForm() {
+    const next = schemaCopy();
+    const field = next.fields.find((item) => item.id === pendingFieldRemovalId);
+    if (!field) return;
+    field.deletedFromForm = true;
+    try {
+      await saveSchema(next);
+      elements.deleteFieldDialog.close();
+      pendingFieldRemovalId = null;
+      renderConfiguredFields();
+      setStatus("Field removed from future daily logs. Its recorded data remains available in Detailed Analysis.");
+    } catch (error) {
+      elements.fieldStatus.textContent = `Field could not be removed: ${error.message}`;
+    }
+  }
+
+  async function permanentlyDeleteFieldData() {
+    const fieldId = pendingDataDeletionId;
+    if (!fieldId || !elements.confirmDeleteDataCheckbox.checked) return;
+    const field = fieldSchema.fields.find((item) => item.id === fieldId);
+    if (!field) return;
+    const modified = {};
+    for (const [date, record] of Object.entries(entries)) {
+      if (!Object.hasOwn(record.values || {}, fieldId)) continue;
+      const values = { ...record.values };
+      delete values[fieldId];
+      modified[date] = { ...record, values, updatedAt: new Date().toISOString() };
+    }
+    const rows = await Promise.all(Object.entries(modified).map(([date, record]) => encryptEntry(date, record)));
+    if (rows.length) {
+      const { error } = await supabaseClient.from("entries").upsert(rows, { onConflict: "user_id,entry_date" });
+      if (error) throw error;
+    }
+    for (const [date, record] of Object.entries(modified)) entries[date] = record;
+    if (Object.keys(modified).length) {
+      renderHome();
+      renderData();
+      renderAnalysis();
+    }
+    if (field.deletedFromForm) {
+      const next = schemaCopy();
+      next.fields = next.fields.filter((item) => item.id !== fieldId);
+      await saveSchema(next);
+    }
+    selectedMetricIds = selectedMetricIds.filter((id) => id !== fieldId);
+    elements.confirmDeleteDataDialog.close();
+    pendingDataDeletionId = null;
+    renderHome();
+    renderData();
+    renderMetricOptions();
+    renderAnalysis();
+    setStatus("The selected field data was permanently removed from your encrypted entries.");
+  }
+
   function initialize() {
     renderMoodOptions();
+    renderDailyFields({});
+    renderMetricOptions();
+    renderConfiguredFields();
     setAuthMode("login");
 
     document.querySelectorAll("[data-view]").forEach((button) => {
@@ -1789,22 +1647,26 @@ const DEVICE_PIN_ITERATIONS = 310000;
     });
     elements.entryForm.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const activeMood = moodField();
-      if (activeMood && !activeMood.deletedFromForm && !Number.isInteger(selectedGrade)) {
+      if (!selectedGrade) {
         elements.moodError.hidden = false;
         elements.moodOptions.querySelector("button")?.focus();
         return;
       }
       const formData = new FormData(elements.entryForm);
-      const record = { updatedAt: new Date().toISOString() };
-      if (activeMood && !activeMood.deletedFromForm && Number.isInteger(selectedGrade)) record[activeMood.id] = selectedGrade;
-      for (const field of schema.filter((candidate) => !candidate.deletedFromForm && candidate.type !== "mood")) {
-        const value = formData.get(field.id);
-        if (field.type === "scale" && value !== null && value !== "") record[field.id] = Number(value);
-        else if (field.type === "yesno" && ["yes", "no"].includes(value)) record[field.id] = String(value);
-        else if (field.type === "text" && String(value || "").trim()) record[field.id] = String(value).trim().slice(0, 4000);
-      }
       const key = elements.entryDate.value;
+      const oldValues = entries[key]?.values || {};
+      const values = {};
+      for (const field of fieldSchema.fields.filter((item) => item.deletedFromForm)) {
+        if (Object.hasOwn(oldValues, field.id)) values[field.id] = oldValues[field.id];
+      }
+      for (const field of fieldSchema.fields.filter((item) => !item.deletedFromForm)) {
+        const value = formData.get(`field:${field.id}`);
+        if (value === null || value === "") continue;
+        if (field.type === "scale") values[field.id] = Number(value);
+        else if (field.type === "yesno") values[field.id] = String(value);
+        else if (String(value).trim()) values[field.id] = String(value).trim();
+      }
+      const record = { grade: selectedGrade, values, updatedAt: new Date().toISOString() };
       try {
         await saveCloudEntries({ [key]: record });
         openView("home");
@@ -1843,6 +1705,56 @@ const DEVICE_PIN_ITERATIONS = 310000;
       analysisAnchor = stepPeriod(analysisAnchor, analysisMode, 1);
       renderAnalysis();
     });
+    document.querySelector("#modify-fields-button").addEventListener("click", () => {
+      showFieldList();
+      elements.fieldsDialog.showModal();
+    });
+    document.querySelector("#close-fields-dialog").addEventListener("click", () => elements.fieldsDialog.close());
+    document.querySelector("#add-field-button").addEventListener("click", () => openFieldEditor());
+    document.querySelector("#back-to-fields").addEventListener("click", showFieldList);
+    document.querySelector("#cancel-field-button").addEventListener("click", showFieldList);
+    elements.fieldEditor.addEventListener("submit", (event) => { void saveFieldFromEditor(event); });
+    elements.fieldType.addEventListener("change", () => {
+      if (!editingFieldId) {
+        editorDraft.type = elements.fieldType.value;
+        if (editorDraft.type === "text") editorDraft.size = "small";
+        renderFieldEditorOptions();
+      }
+    });
+    document.querySelector("#confirm-remove-field").addEventListener("click", () => { void removeFieldFromForm(); });
+    document.querySelector("#cancel-remove-field").addEventListener("click", () => {
+      elements.deleteFieldDialog.close();
+      pendingFieldRemovalId = null;
+    });
+    elements.confirmDeleteDataCheckbox.addEventListener("change", () => {
+      elements.confirmDeleteDataButton.disabled = !elements.confirmDeleteDataCheckbox.checked;
+    });
+    elements.confirmDeleteDataButton.addEventListener("click", async () => {
+      if (!elements.confirmDeleteDataCheckbox.checked) return;
+      elements.confirmDeleteDataButton.disabled = true;
+      try {
+        await permanentlyDeleteFieldData();
+      } catch (error) {
+        elements.deleteDataError.textContent = `Data could not be deleted: ${error.message}`;
+        elements.deleteDataError.hidden = false;
+        elements.confirmDeleteDataButton.disabled = false;
+      }
+    });
+    document.querySelector("#cancel-delete-data").addEventListener("click", () => {
+      elements.confirmDeleteDataDialog.close();
+      pendingDataDeletionId = null;
+    });
+    document.querySelector("#analysis-meta-eye").addEventListener("click", async () => {
+      const next = schemaCopy();
+      const hideAll = !(next.moodHiddenInAnalysis || next.fields.some((field) => field.hiddenInAnalysis));
+      next.moodHiddenInAnalysis = hideAll;
+      next.fields.forEach((field) => { field.hiddenInAnalysis = hideAll; });
+      try {
+        await saveSchema(next);
+      } catch (error) {
+        setStatus(`Analysis visibility could not be saved: ${error.message}`, true);
+      }
+    });
     elements.authForm.addEventListener("submit", handleAuthSubmit);
     elements.authSwitch.addEventListener("click", () => {
       setAuthMode(authMode === "login" ? "signup" : "login");
@@ -1856,57 +1768,10 @@ const DEVICE_PIN_ITERATIONS = 310000;
       }
     });
     elements.unlockForm.addEventListener("submit", handleUnlockSubmit);
-    elements.pinForm.addEventListener("submit", handlePinSubmit);
-    elements.pinSetupForm.addEventListener("submit", handlePinSetup);
-    elements.pinUsePassword.addEventListener("click", useAccountPassword);
-    elements.pinLockedLogout.addEventListener("click", logout);
     elements.recoverySetupForm.addEventListener("submit", handleRecoverySetup);
     elements.recoveryForm.addEventListener("submit", handleRecovery);
     elements.logoutButton.addEventListener("click", logout);
     elements.lockedLogout.addEventListener("click", logout);
-    elements.modifyFieldsButton.addEventListener("click", () => {
-      elements.fieldManagerStatus.textContent = "";
-      elements.fieldManagerStatus.dataset.error = "false";
-      renderFieldManager();
-      elements.fieldManagerDialog.showModal();
-    });
-    elements.fieldManagerClose.addEventListener("click", () => elements.fieldManagerDialog.close());
-    elements.fieldManagerDialog.addEventListener("close", closeFieldEditor);
-    elements.addFieldButton.addEventListener("click", () => openFieldEditor());
-    elements.fieldType.addEventListener("change", () => {
-      fieldEditorDraft = { type: elements.fieldType.value, min: 0, max: 9, labels: Array.from({ length: 10 }, (_, index) => String(index)), options: [], size: "small" };
-      renderFieldTypeOptions();
-    });
-    elements.fieldEditor.addEventListener("submit", saveFieldEditor);
-    elements.cancelFieldButton.addEventListener("click", closeFieldEditor);
-    elements.confirmFieldDeleteButton.addEventListener("click", async () => {
-      const field = schema.find((candidate) => candidate.id === pendingFieldDeleteId);
-      if (!field) return;
-      if (await persistManagedSchema(schema.map((candidate) => candidate.id === field.id ? { ...candidate, deletedFromForm: true } : candidate))) {
-        elements.confirmFieldDeleteDialog.close();
-        pendingFieldDeleteId = null;
-      }
-    });
-    elements.cancelFieldDeleteButton.addEventListener("click", () => {
-      pendingFieldDeleteId = null;
-      elements.confirmFieldDeleteDialog.close();
-    });
-    elements.confirmDeleteCheck.addEventListener("change", () => {
-      elements.confirmDeleteButton.disabled = !elements.confirmDeleteCheck.checked;
-    });
-    elements.confirmDeleteButton.addEventListener("click", async () => {
-      if (!elements.confirmDeleteCheck.checked) return;
-      try {
-        await deleteFieldData();
-      } catch (error) {
-        elements.confirmDeleteStatus.textContent = `The operation could not be completed: ${error.message}`;
-        elements.confirmDeleteStatus.dataset.error = "true";
-      }
-    });
-    elements.cancelDeleteButton.addEventListener("click", () => {
-      pendingDelete = null;
-      elements.confirmDeleteDialog.close();
-    });
     elements.copyRecoveryKey.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(elements.recoveryKeyDisplay.textContent);
@@ -1923,33 +1788,31 @@ const DEVICE_PIN_ITERATIONS = 310000;
       showAccessScreen(elements.authScreen);
       supabaseClient.auth.onAuthStateChange((event, session) => {
         if (event === "PASSWORD_RECOVERY" && session?.user) {
-          clearUnlockedState();
           currentUser = session.user;
+          masterKey = null;
+          resetJournalMemory();
           recoveryActive = true;
           showAccessScreen(elements.recoveryScreen);
           elements.recoveryPassword.focus();
         } else if (event === "INITIAL_SESSION" && session?.user && !recoveryActive) {
-          void showSessionGate(session.user).catch((error) => {
-            showAccessScreen(elements.unlockScreen);
-            setAccessStatus(elements.unlockStatus, `The journal could not be opened: ${error.message}`, true);
-          });
+          void showSessionGate(session.user);
         } else if (event === "SIGNED_OUT") {
-          const storageKey = devicePinStorageKey();
-          if (storageKey) localStorage.removeItem(storageKey);
           currentUser = null;
-          clearUnlockedState();
+          masterKey = null;
           pendingEncryptionSetup = null;
           recoveryActive = false;
+          resetJournalMemory();
           showAccessScreen(elements.authScreen);
         }
       });
     }
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden" && currentUser && masterKey) {
-        clearUnlockedState();
+      if (document.visibilityState === "hidden" && currentUser && !elements.appRoot.hidden) {
+        masterKey = null;
+        resetJournalMemory();
+        elements.unlockPassword.value = "";
         setAccessStatus(elements.unlockStatus, "");
-        setAccessStatus(elements.pinStatus, "");
-        showAccessScreen(hasDevicePin() ? elements.pinScreen : elements.unlockScreen);
+        showAccessScreen(elements.unlockScreen);
       }
     });
 
