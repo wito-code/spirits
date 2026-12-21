@@ -146,6 +146,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
   let pendingEncryptionSetup = null;
   let authMode = "login";
   let recoveryActive = false;
+  let selectedGrade = null;
   let pendingDelete = null;
   let pendingFieldDeleteId = null;
   let editingFieldId = null;
