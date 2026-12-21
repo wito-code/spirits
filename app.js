@@ -54,6 +54,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     dailyFields: document.querySelector("#daily-fields"),
     detailsCard: document.querySelector("#details-card"),
     modifyFieldsButton: document.querySelector("#modify-fields-button"),
+    shiftEntryButton: document.querySelector("#shift-entry-button"),
     saveLabel: document.querySelector("#save-button-label"),
     logDayButton: document.querySelector("#log-day-button"),
     logButtonLabel: document.querySelector("#log-button-label"),
@@ -161,12 +162,22 @@ const DEVICE_PIN_ITERATIONS = 310000;
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
     const day = String(date.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
+    return `${String(year).padStart(4, "0")}-${month}-${day}`;
   }
 
   function parseDateKey(key) {
     const [year, month, day] = key.split("-").map(Number);
-    return new Date(year, month - 1, day, 12);
+    const date = new Date(2000, 0, 1, 12);
+    date.setFullYear(year, month - 1, day);
+    return date;
+  }
+
+  function previousDateKey(key) {
+    const [year, month, day] = key.split("-").map(Number);
+    const date = new Date(0);
+    date.setUTCFullYear(year, month - 1, day);
+    date.setUTCDate(date.getUTCDate() - 1);
+    return `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
   }
 
   function dayForEntry(now = new Date()) {
@@ -667,12 +678,83 @@ const DEVICE_PIN_ITERATIONS = 310000;
     elements.entryDate.value = key;
     selectedGrade = saved?.mood ?? null;
     elements.saveLabel.textContent = saved ? "Update entry" : "Save entry";
+    updateShiftButton(key, saved);
     elements.moodError.hidden = true;
     elements.entryForm.reset();
     elements.entryDate.value = key;
     renderDailyFields(saved || {});
     elements.detailsCard.open = Boolean(saved && Object.keys(saved).some((keyName) => keyName !== "updatedAt" && keyName !== "mood"));
     renderMoodOptions();
+  }
+
+  function updateShiftButton(date, record = entries[date]) {
+    const destination = previousDateKey(date);
+    elements.shiftEntryButton.disabled = !isDailyRecord(record) ||
+      destination === SCHEMA_ENTRY_DATE || isDailyRecord(entries[destination]);
+  }
+
+  async function shiftEntryBack(date) {
+    const destination = previousDateKey(date);
+    const record = entries[date];
+    if (!isDailyRecord(record) || destination === SCHEMA_ENTRY_DATE || isDailyRecord(entries[destination])) {
+      throw new Error("The previous day is not available for this entry.");
+    }
+
+    const { data: sourceRow, error: sourceError } = await supabaseClient
+      .from("entries")
+      .select("entry_date,ciphertext,iv,encryption_version,updated_at")
+      .eq("user_id", currentUser.id)
+      .eq("entry_date", date)
+      .maybeSingle();
+    if (sourceError) throw sourceError;
+    if (!sourceRow) throw new Error("This entry is no longer available to shift.");
+    if (sourceRow.updated_at !== record.updatedAt) {
+      throw new Error("This entry changed elsewhere. Reload your journal before shifting it.");
+    }
+
+    const destinationRow = await encryptEntry(destination, record);
+    const { data: insertedRow, error: insertError } = await supabaseClient
+      .from("entries")
+      .insert(destinationRow)
+      .select("entry_date")
+      .maybeSingle();
+    if (insertError) {
+      if (insertError.code === "23505") throw new Error("The previous day already has an entry.");
+      throw insertError;
+    }
+    if (!insertedRow) throw new Error("The entry could not be moved to the previous day.");
+
+    const { data: deletedRows, error: deleteError } = await supabaseClient
+      .from("entries")
+      .delete()
+      .eq("user_id", currentUser.id)
+      .eq("entry_date", date)
+      .eq("ciphertext", sourceRow.ciphertext)
+      .eq("iv", sourceRow.iv)
+      .select("entry_date");
+    if (deleteError || !Array.isArray(deletedRows) || deletedRows.length !== 1) {
+      const { data: rolledBackRows, error: rollbackError } = await supabaseClient
+        .from("entries")
+        .delete()
+        .eq("user_id", currentUser.id)
+        .eq("entry_date", destination)
+        .eq("ciphertext", destinationRow.ciphertext)
+        .eq("iv", destinationRow.iv)
+        .select("entry_date");
+      if (rollbackError || !Array.isArray(rolledBackRows) || rolledBackRows.length !== 1) {
+        throw new Error(`The original entry could not be removed, and the moved copy could not be rolled back: ${rollbackError?.message || "the moved copy is still present."}`);
+      }
+      if (deleteError) throw deleteError;
+      throw new Error("This entry changed elsewhere and was not moved.");
+    }
+
+    delete entries[date];
+    entries[destination] = migrateRecord(record);
+    renderHome();
+    renderData();
+    renderAnalysis();
+    populateForm(parseDateKey(destination));
+    setStatus(`Entry moved to ${formatDate(parseDateKey(destination))}.`);
   }
 
   function renderHome() {
@@ -1818,6 +1900,17 @@ const DEVICE_PIN_ITERATIONS = 310000;
         openView("home");
       } catch (error) {
         setStatus(`Your entry could not be saved: ${error.message}`, true);
+      }
+    });
+    elements.shiftEntryButton.addEventListener("click", async () => {
+      if (elements.shiftEntryButton.disabled) return;
+      const date = elements.entryDate.value;
+      elements.shiftEntryButton.disabled = true;
+      try {
+        await shiftEntryBack(date);
+      } catch (error) {
+        setStatus(`The entry could not be shifted: ${error.message}`, true);
+        updateShiftButton(elements.entryDate.value);
       }
     });
 
