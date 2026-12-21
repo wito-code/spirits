@@ -831,11 +831,21 @@ const DEVICE_PIN_ITERATIONS = 310000;
     return anchor;
   }
 
+  function fieldChartColor(field) {
+    if (field.type === "mood") return moodField()?.options[0]?.color || "#657b62";
+    let hash = 2166136261;
+    for (const character of field.id) {
+      hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+    }
+    return `hsl(${(hash >>> 0) % 360} 62% 38%)`;
+  }
+
   function renderMetricOptions() {
     elements.metricOptions.replaceChildren();
     for (const field of schema) {
       const label = document.createElement("label");
       label.className = "metric-option";
+      label.style.setProperty("--metric-color", fieldChartColor(field));
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.value = field.id;
@@ -864,9 +874,10 @@ const DEVICE_PIN_ITERATIONS = 310000;
   }
 
   function normalizeValue(field, value) {
-    if (field.type === "mood") return ((value - 1) / 8) * 6;
-    if (field.type === "yesno") return value * 6;
-    return (value / 9) * 6;
+    const values = field.type === "mood" ? field.options.map((option) => option.value) : [];
+    const min = field.type === "mood" ? Math.min(...values) : field.type === "yesno" ? 0 : field.min;
+    const max = field.type === "mood" ? Math.max(...values) : field.type === "yesno" ? 1 : field.max;
+    return max === min ? 3 : ((value - min) / (max - min)) * 6;
   }
 
   function getAnalysisPoints() {
@@ -937,7 +948,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     });
 
     for (const field of chartFields) {
-      const lineColor = field.type === "mood" ? moodField()?.options[0]?.color || "#657b62" : "#758078";
+      const lineColor = fieldChartColor(field);
       let segment = [];
       const drawSegment = () => {
         if (segment.length > 1) {
@@ -947,14 +958,12 @@ const DEVICE_PIN_ITERATIONS = 310000;
           });
           svg.append(polyline);
         }
-        if (field.type === "mood") {
-          for (const point of segment) {
-            const circle = createSvgElement("circle", { cx: point.x, cy: point.y, r: 3, fill: "#fffefa", stroke: lineColor, "stroke-width": 2 });
-            const title = createSvgElement("title");
-            title.textContent = `${point.title} · ${field.title}: ${point.raw}`;
-            circle.append(title);
-            svg.append(circle);
-          }
+        for (const point of segment) {
+          const circle = createSvgElement("circle", { cx: point.x, cy: point.y, r: 3, fill: "#fffefa", stroke: lineColor, "stroke-width": 2 });
+          const title = createSvgElement("title");
+          title.textContent = `${point.title} · ${field.title}: ${point.raw}`;
+          circle.append(title);
+          svg.append(circle);
         }
         segment = [];
       };
@@ -1039,12 +1048,10 @@ const DEVICE_PIN_ITERATIONS = 310000;
       if (field.type === "text") continue;
       const item = document.createElement("span");
       item.className = "chart-legend-item";
-      if (field.type === "mood") {
-        const swatch = document.createElement("span");
-        swatch.className = "chart-legend-swatch";
-        swatch.style.backgroundColor = moodField()?.options[0]?.color || "#657b62";
-        item.append(swatch);
-      }
+      item.style.setProperty("--metric-color", fieldChartColor(field));
+      const swatch = document.createElement("span");
+      swatch.className = "chart-legend-swatch";
+      item.append(swatch);
       item.append(document.createTextNode(field.title));
       elements.chartLegend.append(item);
     }
