@@ -1944,7 +1944,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
         setStatus(`Your entry could not be saved: ${error.message}`, true);
       }
     });
-    elements.shiftEntryButton.addEventListener("click", async () => {
+    elements.shiftEntryButton.addEventListener("click", () => {
       if (elements.shiftEntryButton.disabled) return;
       const date = elements.entryDate.value;
       const destination = previousDateKey(date);
@@ -1975,7 +1975,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
       elements.cancelShiftButton.disabled = true;
       elements.confirmShiftStatus.textContent = `Moving entry to ${formatDate(parseDateKey(destination))}…`;
       elements.confirmShiftStatus.dataset.error = "false";
-      setStatus(`Moving entry to ${formatDate(parseDateKey(previousDateKey(date)))}…`);
+      setStatus(`Moving entry to ${formatDate(parseDateKey(destination))}…`);
       try {
         await shiftEntryBack(date);
         elements.confirmShiftDialog.close();
