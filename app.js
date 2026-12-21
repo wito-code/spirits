@@ -63,6 +63,12 @@ const DEVICE_PIN_ITERATIONS = 310000;
     detailsCard: document.querySelector("#details-card"),
     modifyFieldsButton: document.querySelector("#modify-fields-button"),
     shiftEntryButton: document.querySelector("#shift-entry-button"),
+    shiftEntryStatus: document.querySelector("#shift-entry-status"),
+    confirmShiftDialog: document.querySelector("#confirm-shift-dialog"),
+    confirmShiftMessage: document.querySelector("#confirm-shift-message"),
+    confirmShiftButton: document.querySelector("#confirm-shift-button"),
+    cancelShiftButton: document.querySelector("#cancel-shift-button"),
+    confirmShiftStatus: document.querySelector("#confirm-shift-status"),
     saveLabel: document.querySelector("#save-button-label"),
     logDayButton: document.querySelector("#log-day-button"),
     logButtonLabel: document.querySelector("#log-button-label"),
@@ -157,6 +163,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
   let recoveryActive = false;
   let selectedGrade = null;
   let pendingDelete = null;
+  let pendingShiftDate = null;
   let pendingFieldDeleteId = null;
   let editingFieldId = null;
   let fieldEditorDraft = null;
@@ -716,6 +723,9 @@ const DEVICE_PIN_ITERATIONS = 310000;
         : destinationHasEntry
           ? "The previous day already has an entry."
           : `Move this entry to ${formatDate(parseDateKey(destination))}.`;
+    elements.shiftEntryStatus.textContent = "";
+    elements.shiftEntryStatus.hidden = true;
+    elements.shiftEntryStatus.dataset.error = "false";
   }
 
   async function shiftEntryBack(date) {
@@ -779,7 +789,10 @@ const DEVICE_PIN_ITERATIONS = 310000;
     renderData();
     renderAnalysis();
     populateForm(parseDateKey(destination));
-    setStatus(`Entry moved to ${formatDate(parseDateKey(destination))}.`);
+    const successMessage = `Entry moved to ${formatDate(parseDateKey(destination))}.`;
+    elements.shiftEntryStatus.textContent = successMessage;
+    elements.shiftEntryStatus.hidden = false;
+    setStatus(successMessage);
   }
 
   function renderHome() {
@@ -1520,10 +1533,14 @@ const DEVICE_PIN_ITERATIONS = 310000;
     schema = [];
     selectedGrade = null;
     pendingDelete = null;
+    pendingShiftDate = null;
     pendingFieldDeleteId = null;
     editingFieldId = null;
     fieldEditorDraft = null;
     elements.entryForm.reset();
+    elements.shiftEntryStatus.textContent = "";
+    elements.shiftEntryStatus.hidden = true;
+    elements.confirmShiftStatus.textContent = "";
     elements.dailyFields.replaceChildren();
     elements.moodOptions.replaceChildren();
     elements.metricOptions.replaceChildren();
@@ -1930,13 +1947,47 @@ const DEVICE_PIN_ITERATIONS = 310000;
     elements.shiftEntryButton.addEventListener("click", async () => {
       if (elements.shiftEntryButton.disabled) return;
       const date = elements.entryDate.value;
+      const destination = previousDateKey(date);
+      pendingShiftDate = date;
+      elements.confirmShiftMessage.textContent =
+        `Move this entry from ${formatDate(parseDateKey(date))} to ${formatDate(parseDateKey(destination))}? The entry will be removed from its current date.`;
+      elements.confirmShiftStatus.textContent = "";
+      elements.confirmShiftStatus.dataset.error = "false";
+      elements.confirmShiftButton.disabled = false;
+      elements.cancelShiftButton.disabled = false;
+      elements.confirmShiftDialog.showModal();
+      elements.cancelShiftButton.focus();
+    });
+    elements.cancelShiftButton.addEventListener("click", () => {
+      elements.confirmShiftDialog.close();
+    });
+    elements.confirmShiftDialog.addEventListener("close", () => {
+      pendingShiftDate = null;
+      elements.confirmShiftButton.disabled = false;
+      elements.cancelShiftButton.disabled = false;
+    });
+    elements.confirmShiftButton.addEventListener("click", async () => {
+      if (!pendingShiftDate) return;
+      const date = pendingShiftDate;
+      const destination = previousDateKey(date);
       elements.shiftEntryButton.disabled = true;
+      elements.confirmShiftButton.disabled = true;
+      elements.cancelShiftButton.disabled = true;
+      elements.confirmShiftStatus.textContent = `Moving entry to ${formatDate(parseDateKey(destination))}…`;
+      elements.confirmShiftStatus.dataset.error = "false";
       setStatus(`Moving entry to ${formatDate(parseDateKey(previousDateKey(date)))}…`);
       try {
         await shiftEntryBack(date);
+        elements.confirmShiftDialog.close();
       } catch (error) {
-        setStatus(`The entry could not be shifted: ${error.message}`, true);
+        const message = `The entry could not be shifted: ${error.message}`;
+        elements.confirmShiftStatus.textContent = message;
+        elements.confirmShiftStatus.dataset.error = "true";
+        setStatus(message, true);
         updateShiftButton(elements.entryDate.value);
+      } finally {
+        elements.confirmShiftButton.disabled = false;
+        elements.cancelShiftButton.disabled = false;
       }
     });
 

@@ -441,6 +441,16 @@ h1, h2, h3, .today-number, .period-control strong, .analysis-record-group h3,
   transform: none;
   box-shadow: none;
 }
+.shift-entry-status {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #C9D0BD;
+  background: #E8EBDD;
+  color: #48533E;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.shift-entry-status[hidden] { display: none; }
 
 @media (max-width: 760px) {
   .app-shell { width: min(100% - 36px, 560px); }
