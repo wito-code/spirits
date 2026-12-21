@@ -197,6 +197,7 @@
                 <button class="button button-primary save-button" type="submit"><span id="save-button-label">Save today</span><span aria-hidden="true">↗</span></button>
               </div>
             </div>
+            <p class="shift-entry-status" id="shift-entry-status" role="status" aria-live="polite" hidden></p>
           </form>
         </section>
 
@@ -293,6 +294,16 @@
       <label class="recovery-acknowledgement"><input id="confirm-delete-check" type="checkbox"><span>I am aware removing this data entry removes it permanently</span></label>
       <div class="dialog-actions"><button class="button button-primary" id="confirm-delete-button" type="button" disabled>Delete</button><button class="button button-secondary" id="cancel-delete-button" type="button">Cancel</button></div>
       <p class="dialog-status" id="confirm-delete-status" role="status" aria-live="polite"></p>
+    </dialog>
+
+    <dialog class="app-dialog confirm-dialog" id="confirm-shift-dialog" aria-labelledby="confirm-shift-title">
+      <div class="dialog-heading"><div><p class="card-kicker">MOVE DAILY ENTRY</p><h2 id="confirm-shift-title">Shift this entry back?</h2></div></div>
+      <p id="confirm-shift-message" class="confirm-message"></p>
+      <div class="dialog-actions">
+        <button class="button button-primary" id="confirm-shift-button" type="button">Move entry</button>
+        <button class="button button-secondary" id="cancel-shift-button" type="button">Keep this date</button>
+      </div>
+      <p class="dialog-status" id="confirm-shift-status" role="status" aria-live="polite"></p>
     </dialog>
 
     <dialog class="app-dialog confirm-dialog" id="confirm-field-delete-dialog" aria-labelledby="confirm-field-delete-title">
