@@ -532,7 +532,11 @@ const DEVICE_PIN_ITERATIONS = 310000;
     }));
     entries = sanitizeDailyEntries(Object.fromEntries(decrypted.map(([date, record]) => [date, record])));
     if (!schemaRow || JSON.stringify(schema) !== JSON.stringify(storedSchema)) await saveSchema(schema);
-    const migratedRecords = Object.fromEntries(decrypted.filter(([, , needsMigration]) => needsMigration).map(([date, record]) => [date, record]));
+    const migratedRecords = Object.fromEntries(
+      decrypted
+        .filter(([, record, needsMigration]) => needsMigration && isDailyRecord(record))
+        .map(([date, record]) => [date, record])
+    );
     if (Object.keys(migratedRecords).length) await saveCloudEntries(migratedRecords);
     renderMetricOptions();
     renderDailyFields();
@@ -544,9 +548,18 @@ const DEVICE_PIN_ITERATIONS = 310000;
     const dailyRecords = Object.fromEntries(Object.entries(records).filter(([date]) => date !== SCHEMA_ENTRY_DATE));
     const rows = await Promise.all(Object.entries(dailyRecords).map(([date, record]) => encryptEntry(date, record)));
     if (!rows.length) return;
-    const { error } = await supabaseClient.from("entries").upsert(rows, { onConflict: "user_id,entry_date" });
+    const { data: savedRows, error } = await supabaseClient
+      .from("entries")
+      .upsert(rows, { onConflict: "user_id,entry_date" })
+      .select("entry_date,updated_at");
     if (error) throw error;
-    for (const [date, record] of Object.entries(dailyRecords)) entries[date] = migrateRecord(record);
+    const updatedAtByDate = new Map((savedRows || []).map((row) => [row.entry_date, row.updated_at]));
+    for (const [date, record] of Object.entries(dailyRecords)) {
+      const migrated = migrateRecord(record);
+      const serverUpdatedAt = updatedAtByDate.get(date);
+      if (serverUpdatedAt) migrated.updatedAt = serverUpdatedAt;
+      entries[date] = migrated;
+    }
     renderHome();
     renderData();
     renderAnalysis();
@@ -803,17 +816,69 @@ const DEVICE_PIN_ITERATIONS = 310000;
       throw new Error("This entry changed elsewhere. Reload your journal before shifting it.");
     }
 
-    const destinationRow = await encryptEntry(destination, record);
-    const { data: insertedRow, error: insertError } = await supabaseClient
+    const { data: existingDestination, error: destinationError } = await supabaseClient
       .from("entries")
-      .insert(destinationRow)
-      .select("entry_date")
+      .select("entry_date,ciphertext,iv,encryption_version,updated_at")
+      .eq("user_id", currentUser.id)
+      .eq("entry_date", destination)
       .maybeSingle();
-    if (insertError) {
-      if (insertError.code === "23505") throw new Error("The previous day already has an entry.");
-      throw insertError;
+    if (destinationError) throw destinationError;
+    if (existingDestination) {
+      const rawDestination = await decryptEntry(existingDestination);
+      if (isDailyRecord(rawDestination)) {
+        if (isDailyRecord(migrateRecord(rawDestination))) {
+          throw new Error("The previous day already has an entry.");
+        }
+        throw new Error("The previous day already has stored data that cannot be overwritten.");
+      }
     }
-    if (!insertedRow) throw new Error("The entry could not be moved to the previous day.");
+
+    const nextRecord = { ...record, updatedAt: new Date().toISOString() };
+    const destinationRow = await encryptEntry(destination, nextRecord);
+    let savedDestinationRow;
+    if (existingDestination) {
+      const { data: updatedRow, error: updateError } = await supabaseClient
+        .from("entries")
+        .update({
+          ciphertext: destinationRow.ciphertext,
+          iv: destinationRow.iv,
+          encryption_version: destinationRow.encryption_version,
+          updated_at: destinationRow.updated_at
+        })
+        .eq("user_id", currentUser.id)
+        .eq("entry_date", destination)
+        .eq("ciphertext", existingDestination.ciphertext)
+        .eq("iv", existingDestination.iv)
+        .select("entry_date,updated_at")
+        .maybeSingle();
+      if (updateError) throw updateError;
+      if (!updatedRow) {
+        throw new Error("The previous day changed elsewhere. Reload your journal before shifting this entry.");
+      }
+      savedDestinationRow = updatedRow;
+    } else {
+      const { data: insertedRow, error: insertError } = await supabaseClient
+        .from("entries")
+        .insert(destinationRow)
+        .select("entry_date,updated_at")
+        .maybeSingle();
+      if (insertError) {
+        if (insertError.code === "23505") {
+          const { data: conflictRow, error: conflictError } = await supabaseClient
+            .from("entries")
+            .select("entry_date")
+            .eq("user_id", currentUser.id)
+            .eq("entry_date", destination)
+            .maybeSingle();
+          if (!conflictError && conflictRow) throw new Error("The previous day already has an entry.");
+          const detail = [insertError.message, insertError.details].filter(Boolean).join(" — ");
+          throw new Error(detail || "A database unique constraint blocked moving this entry.");
+        }
+        throw insertError;
+      }
+      if (!insertedRow) throw new Error("The entry could not be moved to the previous day.");
+      savedDestinationRow = insertedRow;
+    }
 
     const { data: deletedRows, error: deleteError } = await supabaseClient
       .from("entries")
@@ -824,23 +889,44 @@ const DEVICE_PIN_ITERATIONS = 310000;
       .eq("iv", sourceRow.iv)
       .select("entry_date");
     if (deleteError || !Array.isArray(deletedRows) || deletedRows.length !== 1) {
-      const { data: rolledBackRows, error: rollbackError } = await supabaseClient
-        .from("entries")
-        .delete()
-        .eq("user_id", currentUser.id)
-        .eq("entry_date", destination)
-        .eq("ciphertext", destinationRow.ciphertext)
-        .eq("iv", destinationRow.iv)
-        .select("entry_date");
-      if (rollbackError || !Array.isArray(rolledBackRows) || rolledBackRows.length !== 1) {
-        throw new Error(`The original entry could not be removed, and the moved copy could not be rolled back: ${rollbackError?.message || "the moved copy is still present."}`);
+      if (existingDestination) {
+        const { data: restoredRows, error: rollbackError } = await supabaseClient
+          .from("entries")
+          .update({
+            ciphertext: existingDestination.ciphertext,
+            iv: existingDestination.iv,
+            encryption_version: existingDestination.encryption_version,
+            updated_at: existingDestination.updated_at
+          })
+          .eq("user_id", currentUser.id)
+          .eq("entry_date", destination)
+          .eq("ciphertext", destinationRow.ciphertext)
+          .eq("iv", destinationRow.iv)
+          .select("entry_date");
+        if (rollbackError || !Array.isArray(restoredRows) || restoredRows.length !== 1) {
+          throw new Error(`The original entry could not be removed, and the previous empty row could not be restored: ${rollbackError?.message || "the moved copy is still present."}`);
+        }
+      } else {
+        const { data: rolledBackRows, error: rollbackError } = await supabaseClient
+          .from("entries")
+          .delete()
+          .eq("user_id", currentUser.id)
+          .eq("entry_date", destination)
+          .eq("ciphertext", destinationRow.ciphertext)
+          .eq("iv", destinationRow.iv)
+          .select("entry_date");
+        if (rollbackError || !Array.isArray(rolledBackRows) || rolledBackRows.length !== 1) {
+          throw new Error(`The original entry could not be removed, and the moved copy could not be rolled back: ${rollbackError?.message || "the moved copy is still present."}`);
+        }
       }
       if (deleteError) throw deleteError;
       throw new Error("This entry changed elsewhere and was not moved.");
     }
 
     delete entries[date];
-    entries[destination] = migrateRecord(record);
+    const movedRecord = migrateRecord(nextRecord);
+    movedRecord.updatedAt = savedDestinationRow.updated_at || nextRecord.updatedAt;
+    entries[destination] = movedRecord;
     renderHome();
     renderData();
     renderAnalysis();
@@ -1633,8 +1719,21 @@ const DEVICE_PIN_ITERATIONS = 310000;
     const { date, fieldId } = pendingDelete;
     const record = { ...(entries[date] || {}) };
     delete record[fieldId];
-    record.updatedAt = new Date().toISOString();
-    await saveCloudEntries({ [date]: record });
+    if (isDailyRecord(record)) {
+      record.updatedAt = new Date().toISOString();
+      await saveCloudEntries({ [date]: record });
+    } else {
+      const { error } = await supabaseClient
+        .from("entries")
+        .delete()
+        .eq("user_id", currentUser.id)
+        .eq("entry_date", date);
+      if (error) throw error;
+      delete entries[date];
+      renderHome();
+      renderData();
+      renderAnalysis();
+    }
     const field = schema.find((candidate) => candidate.id === fieldId);
     const remains = Object.entries(entries).some(([entryDate, entry]) =>
       entryDate !== SCHEMA_ENTRY_DATE && entryDate !== date && entry[fieldId] !== undefined
