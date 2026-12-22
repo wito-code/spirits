@@ -416,6 +416,8 @@ h1, h2, h3, .today-number, .period-control strong, .analysis-record-group h3,
 .app-dialog::backdrop { background: rgba(42, 38, 34, .42); }
 .dialog-heading h2 { font-size: 26px; letter-spacing: 0; }
 .field-manager-item { border-color: var(--line); border-radius: 3px; background: var(--paper); }
+.field-manager-item.retired-field { border-style: dashed; background: #EAE4D9; }
+.field-manager-item.retired-field strong { color: var(--muted); }
 .field-type-badge { border-radius: 2px; background: #E7E0D4; color: var(--muted); }
 .field-editor { border-color: var(--line); border-radius: 3px; background: var(--paper); }
 .confirm-message { color: var(--muted); }

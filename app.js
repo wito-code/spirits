@@ -1344,9 +1344,14 @@ const DEVICE_PIN_ITERATIONS = 310000;
     renderAnalysisRecords([...recordMap.entries()].sort(([a], [b]) => b.localeCompare(a)), selectedFields);
   }
 
+  function fieldTypeLabel(type) {
+    return { mood: "Moods 1–9", scale: "Scale 0–9", yesno: "Yes/No", text: "Text" }[type] || type;
+  }
+
   function renderFieldManager() {
     elements.fieldManagerList.replaceChildren();
-    schema.filter((field) => !field.deletedFromForm).forEach((field, index, activeFields) => {
+    const activeFields = schema.filter((field) => !field.deletedFromForm);
+    activeFields.forEach((field, index) => {
       const item = document.createElement("article");
       item.className = "field-manager-item";
       item.draggable = true;
@@ -1358,7 +1363,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
       title.textContent = field.title;
       const badge = document.createElement("span");
       badge.className = "field-type-badge";
-      badge.textContent = { mood: "Moods 1–9", scale: "Scale 0–9", yesno: "Yes/No", text: "Text" }[field.type];
+      badge.textContent = `${fieldTypeLabel(field.type)}${field.type === "mood" ? " · Required" : ""}`;
       titleWrap.append(title, badge);
       const actions = document.createElement("div");
       actions.className = "field-manager-actions";
@@ -1381,12 +1386,15 @@ const DEVICE_PIN_ITERATIONS = 310000;
       edit.className = "button button-secondary manager-action-button";
       edit.textContent = "Edit";
       edit.addEventListener("click", () => openFieldEditor(field));
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "button button-outline manager-action-button";
-      remove.textContent = "Delete (remove from form)";
-      remove.addEventListener("click", () => openFieldDeleteDialog(field));
-      actions.append(up, down, edit, remove);
+      actions.append(up, down, edit);
+      if (field.type !== "mood") {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "button button-outline manager-action-button";
+        remove.textContent = "Delete (remove from form)";
+        remove.addEventListener("click", () => openFieldDeleteDialog(field));
+        actions.append(remove);
+      }
       summary.append(titleWrap, actions);
       item.append(summary);
       item.addEventListener("dragstart", (event) => {
@@ -1401,6 +1409,31 @@ const DEVICE_PIN_ITERATIONS = 310000;
       });
       elements.fieldManagerList.append(item);
     });
+    for (const field of schema.filter((candidate) => candidate.deletedFromForm)) {
+      const item = document.createElement("article");
+      item.className = "field-manager-item retired-field";
+      item.dataset.fieldId = field.id;
+      const summary = document.createElement("div");
+      summary.className = "field-manager-summary";
+      const titleWrap = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = field.title;
+      const badge = document.createElement("span");
+      badge.className = "field-type-badge";
+      badge.textContent = `${fieldTypeLabel(field.type)} · Retired`;
+      titleWrap.append(title, badge);
+      const actions = document.createElement("div");
+      actions.className = "field-manager-actions";
+      const restore = document.createElement("button");
+      restore.type = "button";
+      restore.className = "button button-secondary manager-action-button";
+      restore.textContent = "Restore to form";
+      restore.addEventListener("click", () => void restoreField(field.id));
+      actions.append(restore);
+      summary.append(titleWrap, actions);
+      item.append(summary);
+      elements.fieldManagerList.append(item);
+    }
   }
 
   async function persistManagedSchema(nextSchema) {
@@ -1437,9 +1470,30 @@ const DEVICE_PIN_ITERATIONS = 310000;
     await persistManagedSchema([...active, ...schema.filter((candidate) => candidate.deletedFromForm)]);
   }
 
+  async function restoreField(fieldId) {
+    const field = schema.find((candidate) => candidate.id === fieldId);
+    if (!field?.deletedFromForm) return;
+    const anotherMoodIsActive = schema.some((candidate) =>
+      candidate.id !== field.id && candidate.type === "mood" && !candidate.deletedFromForm
+    );
+    if (field.type === "mood" && anotherMoodIsActive) {
+      elements.fieldManagerStatus.textContent = "Only one mood field can be active at a time.";
+      elements.fieldManagerStatus.dataset.error = "true";
+      return;
+    }
+    await persistManagedSchema(schema.map((candidate) =>
+      candidate.id === fieldId ? { ...candidate, deletedFromForm: false } : candidate
+    ));
+  }
+
   function openFieldDeleteDialog(field) {
+    if (field.type === "mood") {
+      elements.fieldManagerStatus.textContent = "The mood field is required and cannot be removed.";
+      elements.fieldManagerStatus.dataset.error = "true";
+      return;
+    }
     pendingFieldDeleteId = field.id;
-    elements.confirmFieldDeleteMessage.textContent = `“${field.title}” will be removed from future daily logs while its recorded data remains available in Detailed Analysis.`;
+    elements.confirmFieldDeleteMessage.textContent = `“${field.title}” will be removed from future daily logs while its recorded data remains available in Detailed Analysis. You can restore it from this list later.`;
     elements.confirmFieldDeleteDialog.showModal();
   }
 
@@ -2215,6 +2269,13 @@ const DEVICE_PIN_ITERATIONS = 310000;
     elements.confirmFieldDeleteButton.addEventListener("click", async () => {
       const field = schema.find((candidate) => candidate.id === pendingFieldDeleteId);
       if (!field) return;
+      if (field.type === "mood") {
+        elements.confirmFieldDeleteDialog.close();
+        pendingFieldDeleteId = null;
+        elements.fieldManagerStatus.textContent = "The mood field is required and cannot be removed.";
+        elements.fieldManagerStatus.dataset.error = "true";
+        return;
+      }
       if (await persistManagedSchema(schema.map((candidate) => candidate.id === field.id ? { ...candidate, deletedFromForm: true } : candidate))) {
         elements.confirmFieldDeleteDialog.close();
         pendingFieldDeleteId = null;
