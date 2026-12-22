@@ -1,0 +1,23 @@
+# AGENTS.md
+
+Spirits is a vanilla HTML/CSS/JS encrypted mood-journal PWA (no package manager, build step, framework, or test suite). All app code lives in `app.js` (one IIFE, ~2300 lines), `index.html`, `style.css`, and `sw.js`; there are no source maps or generated files.
+
+## Dev and verification
+
+- Serve locally with any static server, e.g. `python3 -m http.server 8000`. `app.js` only registers the service worker when `location.protocol !== "file:"`, and Supabase auth needs an allowed origin.
+- There is no lint/typecheck/test command. Verify changes in a browser; check `app.js` syntax with `node --check app.js`.
+- Deployment target is GitHub Pages at `https://wito-code.github.io/spirits/`; this exact URL is hardcoded as `REDIRECT_URL` in `app.js` and must match Supabase Authentication redirect settings (see `SUPABASE.md`).
+
+## Architecture and gotchas
+
+- `index.html` has fixed `id`s; `app.js` caches them in the `elements` object at startup. Add new DOM elements to both, and keep the element map exhaustive — missing elements cause null-reference failures during `initialize()`.
+- All persistence goes through Supabase (`public.profiles`, `public.entries`). There are no migrations and no SQL in this repo; do not drop/reinitialize tables.
+- Entries are AES-GCM encrypted client-side with a per-user Master Key. `entries.entry_date = "0001-01-01"` is a sentinel row holding the encrypted custom field schema; never treat it as a daily entry (`SCHEMA_ENTRY_DATE` guards this in many places).
+- Keep `ENCRYPTION_VERSION` (1) in sync with `entries.encryption_version` and the `version` field inside decrypted payloads. Changing crypto/format requires backward compatibility or explicit version handling; `SUPABASE.md` documents the wrap layout.
+- Never put a `service_role` key in `app.js` or the repo. `SUPABASE_URL` / `SUPABASE_ANON_KEY` are the publishable values at the top of `app.js`; `initialize()` checks for placeholder strings to detect unconfigured projects.
+- `sw.js` caches an explicit `APP_SHELL` under `CACHE_NAME = "spirits-shell-v8"`. Bump `CACHE_NAME` when shipping changed cached assets so existing clients don't serve stale files; `app.js`/navigations are network-first, other assets cache-first. PWA icons are PNG 192/512 with maskable variants plus `apple-touch-icon.png`; when replacing them, update `manifest.json`, `index.html`, `APP_SHELL`, and `CACHE_NAME` together.
+- Dates are stored as local `YYYY-MM-DD` keys. `dayForEntry()` treats local times before 2:00 AM as the previous day; avoid UTC-based date conversions except where already handled (`previousDateKey`).
+- Legacy data compatibility is deliberate: `migrateRecord()` maps `grade` to `mood`, `LEGACY_MOOD_COLORS` remaps old palette hexes, and `loadCloudEntries()` auto-persists schema and record migrations. Preserve these when changing field types or colors.
+- Field schema supports types `mood`, `scale`, `yesno`, `text` via `normalizeSchema()`; retired fields stay in the schema with `deletedFromForm: true` rather than being deleted so historical data remains viewable.
+- Auth/unlock flow: password wraps Master Key in `profiles`; a device-only PIN wraps the Master Key in `localStorage` under `spirits-device-key:<userId>`; a 16-char Recovery Key can re-wrap the Master Key after password reset. Locking (`visibilitychange` to hidden, logout, failed unlock) clears decrypted state and the in-memory key — don't cache plaintext journal data anywhere.
+- `SUPABASE.md` is the source for DB/auth configuration assumptions; keep it consistent if changing key wraps or redirect behavior.
