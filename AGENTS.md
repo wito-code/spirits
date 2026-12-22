@@ -12,6 +12,7 @@ Spirits is a vanilla HTML/CSS/JS encrypted mood-journal PWA (no package manager,
 
 - `index.html` has fixed `id`s; `app.js` caches them in the `elements` object at startup. Add new DOM elements to both, and keep the element map exhaustive — missing elements cause null-reference failures during `initialize()`.
 - All persistence goes through Supabase (`public.profiles`, `public.entries`). There are no migrations and no SQL in this repo; do not drop/reinitialize tables.
+- Daily entry and schema writes in `entries` use optimistic concurrency: updates are filtered on the loaded `updated_at`, inserts reject duplicate-key conflicts, and row deletes filter on `updated_at`. Keep these conditional writes and surface conflicts as reload errors instead of reverting to unconditional upserts/deletes.
 - Entries are AES-GCM encrypted client-side with a per-user Master Key. `entries.entry_date = "0001-01-01"` is a sentinel row holding the encrypted custom field schema; never treat it as a daily entry (`SCHEMA_ENTRY_DATE` guards this in many places).
 - Keep `ENCRYPTION_VERSION` (1) in sync with `entries.encryption_version` and the `version` field inside decrypted payloads. Changing crypto/format requires backward compatibility or explicit version handling; `SUPABASE.md` documents the wrap layout.
 - Never put a `service_role` key in `app.js` or the repo. `SUPABASE_URL` / `SUPABASE_ANON_KEY` are the publishable values at the top of `app.js`; `initialize()` checks for placeholder strings to detect unconfigured projects.

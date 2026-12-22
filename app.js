@@ -172,6 +172,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   let entries = {};
   let schema = [];
+  let schemaUpdatedAt = null;
   let currentUser = null;
   let masterKey = null;
   let pendingEncryptionSetup = null;
@@ -521,6 +522,49 @@ const DEVICE_PIN_ITERATIONS = 310000;
     return record;
   }
 
+  function nextUpdatedAt(previousUpdatedAt) {
+    const now = Date.now();
+    const previousTime = previousUpdatedAt ? Date.parse(previousUpdatedAt) : NaN;
+    return new Date(Number.isFinite(previousTime) && now <= previousTime ? previousTime + 1 : now).toISOString();
+  }
+
+  async function saveEntryRow(date, record, expectedUpdatedAt, conflictMessage) {
+    const nextRecord = { ...record, updatedAt: nextUpdatedAt(expectedUpdatedAt) };
+    const row = await encryptEntry(date, nextRecord);
+    let savedRow;
+    let error;
+    if (expectedUpdatedAt) {
+      ({ data: savedRow, error } = await supabaseClient
+        .from("entries")
+        .update({
+          ciphertext: row.ciphertext,
+          iv: row.iv,
+          encryption_version: row.encryption_version,
+          updated_at: row.updated_at
+        })
+        .eq("user_id", currentUser.id)
+        .eq("entry_date", date)
+        .eq("updated_at", expectedUpdatedAt)
+        .select("entry_date,updated_at")
+        .maybeSingle());
+    } else {
+      ({ data: savedRow, error } = await supabaseClient
+        .from("entries")
+        .insert(row)
+        .select("entry_date,updated_at")
+        .maybeSingle());
+    }
+    if (error) {
+      if (error.code === "23505") throw new Error(conflictMessage);
+      throw error;
+    }
+    if (!savedRow) {
+      if (expectedUpdatedAt) throw new Error(conflictMessage);
+      throw new Error("The entry could not be saved.");
+    }
+    return { record: nextRecord, row: savedRow };
+  }
+
   async function loadCloudEntries() {
     const [{ data, error }, { data: schemaRow, error: schemaError }] = await Promise.all([
       supabaseClient
@@ -537,7 +581,9 @@ const DEVICE_PIN_ITERATIONS = 310000;
     ]);
     if (error) throw error;
     if (schemaError) throw schemaError;
-    const storedSchema = schemaRow ? (await decryptEntry(schemaRow)).schema : null;
+    const storedSchemaRecord = schemaRow ? await decryptEntry(schemaRow) : null;
+    const storedSchema = storedSchemaRecord?.schema;
+    schemaUpdatedAt = storedSchemaRecord?.updatedAt || null;
     schema = schemaRow ? normalizeSchema(storedSchema) : DEFAULT_SCHEMA.map((field) => structuredClone(field));
     const decrypted = await Promise.all(data.map(async (row) => {
       const source = await decryptEntry(row);
@@ -560,18 +606,16 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   async function saveCloudEntries(records) {
     const dailyRecords = Object.fromEntries(Object.entries(records).filter(([date]) => date !== SCHEMA_ENTRY_DATE));
-    const rows = await Promise.all(Object.entries(dailyRecords).map(([date, record]) => encryptEntry(date, record)));
-    if (!rows.length) return;
-    const { data: savedRows, error } = await supabaseClient
-      .from("entries")
-      .upsert(rows, { onConflict: "user_id,entry_date" })
-      .select("entry_date,updated_at");
-    if (error) throw error;
-    const updatedAtByDate = new Map((savedRows || []).map((row) => [row.entry_date, row.updated_at]));
-    for (const [date, record] of Object.entries(dailyRecords)) {
+    const dates = Object.keys(dailyRecords);
+    if (!dates.length) return;
+    const conflictMessage = "This entry changed elsewhere. Reload your journal before saving changes.";
+    const saved = await Promise.all(dates.map(async (date) => [
+      date,
+      await saveEntryRow(date, dailyRecords[date], entries[date]?.updatedAt || null, conflictMessage)
+    ]));
+    for (const [date, { record, row }] of saved) {
       const migrated = migrateRecord(record);
-      const serverUpdatedAt = updatedAtByDate.get(date);
-      if (serverUpdatedAt) migrated.updatedAt = serverUpdatedAt;
+      migrated.updatedAt = row.updated_at;
       entries[date] = migrated;
     }
     renderHome();
@@ -581,10 +625,14 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   async function saveSchema(nextSchema) {
     const normalized = normalizeSchema(nextSchema);
-    const row = await encryptEntry(SCHEMA_ENTRY_DATE, { schema: normalized, updatedAt: new Date().toISOString() });
-    const { error } = await supabaseClient.from("entries").upsert(row, { onConflict: "user_id,entry_date" });
-    if (error) throw error;
+    const { row: savedRow } = await saveEntryRow(
+      SCHEMA_ENTRY_DATE,
+      { schema: normalized },
+      schemaUpdatedAt,
+      "The field settings changed elsewhere. Reload your journal before saving changes."
+    );
     schema = normalized;
+    schemaUpdatedAt = savedRow.updated_at;
     renderMoodOptions();
     renderMetricOptions();
     renderDailyFields();
@@ -1741,6 +1789,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     masterKey = null;
     entries = {};
     schema = [];
+    schemaUpdatedAt = null;
     selectedGrade = null;
     pendingDelete = null;
     pendingShiftDate = null;
@@ -1788,15 +1837,21 @@ const DEVICE_PIN_ITERATIONS = 310000;
     const record = { ...(entries[date] || {}) };
     delete record[fieldId];
     if (isDailyRecord(record)) {
-      record.updatedAt = new Date().toISOString();
       await saveCloudEntries({ [date]: record });
     } else {
-      const { error } = await supabaseClient
+      const expectedUpdatedAt = entries[date]?.updatedAt;
+      if (!expectedUpdatedAt) throw new Error("This entry is no longer available. Reload your journal before deleting data.");
+      const { data: deletedRows, error } = await supabaseClient
         .from("entries")
         .delete()
         .eq("user_id", currentUser.id)
-        .eq("entry_date", date);
+        .eq("entry_date", date)
+        .eq("updated_at", expectedUpdatedAt)
+        .select("entry_date");
       if (error) throw error;
+      if (!Array.isArray(deletedRows) || deletedRows.length !== 1) {
+        throw new Error("This entry changed elsewhere. Reload your journal before deleting data.");
+      }
       delete entries[date];
       renderHome();
       renderData();
