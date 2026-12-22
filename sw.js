@@ -1,7 +1,23 @@
 "use strict";
 
-const CACHE_NAME = "spirits-shell-v9";
-const APP_SHELL = ["./", "./index.html", "./style.css", "./app.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-192-maskable.png", "./icon-512-maskable.png", "./apple-touch-icon.png", "./favicon.png", "./favicon.ico"];
+const CACHE_NAME = "spirits-shell-v10";
+const APP_SHELL = [
+  "./",
+  "./index.html",
+  "./style.css",
+  "./app.js",
+  "./manifest.json",
+  "./fonts/eb-garamond-latin.woff2",
+  "./fonts/newsreader-latin.woff2",
+  "./vendor/supabase-js-2.121.0.min.js",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./icon-192-maskable.png",
+  "./icon-512-maskable.png",
+  "./apple-touch-icon.png",
+  "./favicon.png",
+  "./favicon.ico"
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
