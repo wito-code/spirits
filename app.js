@@ -10,11 +10,17 @@ const REDIRECT_URL = "https://wito-code.github.io/spirits/";
 const DEVICE_PIN_ITERATIONS = 310000;
 
 (() => {
-  const supabaseClient = window.supabase?.createClient(
-    SUPABASE_URL,
-    SUPABASE_ANON_KEY,
-    { auth: { persistSession: true, autoRefreshToken: true } }
-  );
+  let supabaseClient = null;
+  let supabaseClientError = "";
+  try {
+    supabaseClient = window.supabase?.createClient(
+      SUPABASE_URL,
+      SUPABASE_ANON_KEY,
+      { auth: { persistSession: true, autoRefreshToken: true } }
+    ) || null;
+  } catch (error) {
+    supabaseClientError = error?.message || String(error);
+  }
   const MOOD_PALETTE = [
     { group: "Moss & olive", colors: ["#D8D8C6", "#B6B89C", "#92977B", "#70785F", "#4F5B49"] },
     { group: "Wheat & ochre", colors: ["#E5D9B9", "#D1BC8D", "#B99D68", "#9A7848", "#765B39"] },
@@ -2310,11 +2316,16 @@ const DEVICE_PIN_ITERATIONS = 310000;
       }
     });
 
-    if (!supabaseClient || SUPABASE_URL.includes("YOUR_PROJECT_ID") || SUPABASE_ANON_KEY.includes("YOUR_")) {
-      showAccessScreen(elements.authScreen);
+    const supabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY) &&
+      !SUPABASE_URL.includes("YOUR_PROJECT_ID") && !SUPABASE_ANON_KEY.includes("YOUR_");
+    showAccessScreen(elements.authScreen);
+    if (!supabaseConfigured) {
       setAccessStatus(elements.authStatus, "Add your Supabase project URL and publishable/anon key at the top of app.js to enable sign-in.", true);
+    } else if (supabaseClientError) {
+      setAccessStatus(elements.authStatus, `The Supabase client could not start: ${supabaseClientError}`, true);
+    } else if (!supabaseClient) {
+      setAccessStatus(elements.authStatus, "The Supabase library could not be loaded. Check your connection and reload Spirits.", true);
     } else {
-      showAccessScreen(elements.authScreen);
       supabaseClient.auth.onAuthStateChange((event, session) => {
         if (event === "PASSWORD_RECOVERY" && session?.user) {
           clearUnlockedState();
