@@ -1,0 +1,291 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { webcrypto } = require("node:crypto");
+
+const appPath = path.join(__dirname, "..", "app.js");
+
+function loadApp(mockSupabaseClient = null) {
+  const source = fs.readFileSync(appPath, "utf8");
+  const initPattern = /\n  initialize\(\);\n\}\)\(\);\s*$/;
+  if (!initPattern.test(source)) {
+    throw new Error("Could not find the app.js initialization boundary to expose test hooks.");
+  }
+  const instrumented = source.replace(initPattern, `
+  globalThis.__spiritsTest = {
+    localDateKey,
+    parseDateKey,
+    previousDateKey,
+    dayForEntry,
+    normalizeSchema,
+    migrateRecord,
+    sanitizeDailyEntries,
+    isDailyRecord,
+    nextUpdatedAt,
+    saveEntryRow,
+    setState(state) {
+      if ("schema" in state) schema = state.schema;
+      if ("entries" in state) entries = state.entries;
+      if ("schemaUpdatedAt" in state) schemaUpdatedAt = state.schemaUpdatedAt;
+      if ("currentUser" in state) currentUser = state.currentUser;
+      if ("masterKey" in state) masterKey = state.masterKey;
+    },
+    getState() {
+      return { schema, entries, schemaUpdatedAt };
+    }
+  };
+})();
+`);
+  const element = {};
+  const context = vm.createContext({
+    console,
+    crypto: webcrypto,
+    TextEncoder,
+    TextDecoder,
+    btoa,
+    atob,
+    structuredClone,
+    Intl,
+    document: {
+      querySelector: () => element,
+      querySelectorAll: () => []
+    },
+    window: {
+      supabase: mockSupabaseClient ? { createClient: () => mockSupabaseClient } : undefined,
+      navigator: {},
+      matchMedia: () => ({ matches: false }),
+      addEventListener: () => {}
+    },
+    location: { protocol: "https:", href: "https://example.test/" },
+    navigator: {},
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {}
+    },
+    setTimeout,
+    clearTimeout
+  });
+  vm.runInContext(instrumented, context, { filename: "app.js" });
+  return context.__spiritsTest;
+}
+
+function createEntryClient(terminalResult) {
+  const calls = [];
+  const client = {
+    from(table) {
+      const call = { table, filters: [] };
+      calls.push(call);
+      const builder = {
+        update(patch) {
+          call.op = "update";
+          call.patch = patch;
+          return builder;
+        },
+        insert(row) {
+          call.op = "insert";
+          call.row = row;
+          return builder;
+        },
+        select(columns) {
+          call.select = columns;
+          return builder;
+        },
+        eq(column, value) {
+          call.filters.push([column, value]);
+          return builder;
+        },
+        maybeSingle() {
+          const result = typeof terminalResult === "function" ? terminalResult(call) : terminalResult;
+          return Promise.resolve(result);
+        }
+      };
+      return builder;
+    }
+  };
+  return { client, calls };
+}
+
+async function generateMasterKey() {
+  return webcrypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+}
+
+function toPlain(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+test("date helpers keep local journal days and handle boundaries", () => {
+  const app = loadApp();
+  assert.equal(app.localDateKey(new Date(2024, 1, 29, 12)), "2024-02-29");
+  assert.equal(app.localDateKey(app.parseDateKey("2025-12-31")), "2025-12-31");
+  assert.equal(app.previousDateKey("2024-03-01"), "2024-02-29");
+  assert.equal(app.previousDateKey("2024-01-01"), "2023-12-31");
+  assert.equal(app.localDateKey(app.dayForEntry(new Date(2025, 4, 10, 1, 59))), "2025-05-09");
+  assert.equal(app.localDateKey(app.dayForEntry(new Date(2025, 4, 10, 2, 0))), "2025-05-10");
+});
+
+test("nextUpdatedAt always advances past the loaded version", () => {
+  const app = loadApp();
+  const future = new Date(Date.now() + 60_000).toISOString();
+  assert.equal(Date.parse(app.nextUpdatedAt(future)), Date.parse(future) + 1);
+  const normal = app.nextUpdatedAt("2000-01-01T00:00:00.000Z");
+  assert.ok(Date.parse(normal) > Date.parse("2020-01-01T00:00:00.000Z"));
+});
+
+test("normalizeSchema preserves valid fields, clones defaults, and remaps legacy colors", () => {
+  const app = loadApp();
+  const defaults = app.normalizeSchema(undefined);
+  assert.equal(defaults.length, 8);
+  assert.ok(defaults.every((field) => field.deletedFromForm === false));
+  assert.notEqual(defaults, app.normalizeSchema(undefined));
+  assert.deepEqual(toPlain(app.normalizeSchema([])), []);
+
+  const normalized = app.normalizeSchema([
+    {
+      id: "mood",
+      type: "mood",
+      title: "  Feelings  ",
+      deletedFromForm: true,
+      options: [{ value: 1, label: " Low ", color: "#642F3B" }]
+    },
+    { id: "rest", type: "scale", title: "Rest", min: 0, max: 2, labels: ["None", "Some", "Lots"] },
+    { id: "note", type: "text", title: "Note", size: "big" },
+    { id: "ok", type: "yesno", title: "Okay?" }
+  ]);
+  assert.equal(normalized[0].title, "Feelings");
+  assert.equal(normalized[0].deletedFromForm, true);
+  assert.equal(normalized[0].options[0].label, "Low");
+  assert.equal(normalized[0].options[0].color, "#6b342e");
+  assert.deepEqual(toPlain(normalized[1]), {
+    id: "rest", type: "scale", title: "Rest", deletedFromForm: false,
+    min: 0, max: 2, labels: ["None", "Some", "Lots"]
+  });
+  assert.equal(normalized[2].size, "big");
+  assert.equal(normalized[3].deletedFromForm, false);
+
+  assert.throws(() => app.normalizeSchema([{ id: "bad", type: "unknown", title: "Bad" }]), /field schema is invalid/i);
+  assert.throws(() => app.normalizeSchema([
+    { id: "dup", type: "text", title: "One" },
+    { id: "dup", type: "text", title: "Two" }
+  ]), /field schema is invalid/i);
+});
+
+test("migrateRecord maps legacy keys, validates values, and preserves updatedAt", () => {
+  const app = loadApp();
+  app.setState({ schema: app.normalizeSchema(undefined) });
+  const migrated = app.migrateRecord({
+    grade: 4,
+    work: "3",
+    social: 99,
+    chakra: "yes",
+    master: "2.5",
+    comment: " old note ",
+    unknown: "ignored",
+    updatedAt: "2024-01-02T03:04:05.000Z"
+  });
+  assert.equal(migrated.mood, 4);
+  assert.equal(migrated.work, 3);
+  assert.equal(migrated.master, 2.5);
+  assert.equal(migrated.chakra, "yes");
+  assert.equal(migrated.comment, " old note ");
+  assert.equal(migrated.updatedAt, "2024-01-02T03:04:05.000Z");
+  assert.equal("grade" in migrated, false);
+  assert.equal("social" in migrated, false);
+  assert.equal("unknown" in migrated, false);
+
+  assert.deepEqual(toPlain(app.migrateRecord({ mood: 1.5, chakra: "maybe", comment: 5 })), {});
+  assert.equal(app.migrateRecord({ comment: "x".repeat(4100) }).comment.length, 4000);
+});
+
+test("sanitizeDailyEntries filters the schema sentinel and empty records", () => {
+  const app = loadApp();
+  app.setState({ schema: app.normalizeSchema(undefined) });
+  const cleaned = app.sanitizeDailyEntries({
+    "2025-01-01": { mood: 3, updatedAt: "2025-01-01T12:00:00.000Z" },
+    "2025-01-02": { updatedAt: "2025-01-02T12:00:00.000Z" },
+    "0001-01-01": { mood: 2 },
+    "not-a-date": { mood: 2 },
+    "2025-01-03": { unknown: 1 }
+  });
+  assert.deepEqual(Object.keys(cleaned), ["2025-01-01"]);
+  assert.equal(cleaned["2025-01-01"].mood, 3);
+  assert.equal(cleaned["2025-01-01"].updatedAt, "2025-01-01T12:00:00.000Z");
+  assert.equal(app.isDailyRecord(cleaned["2025-01-01"]), true);
+  assert.equal(app.isDailyRecord({ updatedAt: "2025-01-02T12:00:00.000Z" }), false);
+});
+
+test("saveEntryRow conditionally updates the loaded version and returns server state", async () => {
+  const serverUpdatedAt = "2025-06-01T12:00:00.000Z";
+  const { client, calls } = createEntryClient(() => ({
+    data: { entry_date: "2025-05-01", updated_at: serverUpdatedAt },
+    error: null
+  }));
+  const app = loadApp(client);
+  app.setState({ currentUser: { id: "user-1" }, masterKey: await generateMasterKey() });
+  const expected = "2025-05-01T10:00:00.000Z";
+  const result = await app.saveEntryRow("2025-05-01", { mood: 4 }, expected, "This entry changed elsewhere.");
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].op, "update");
+  assert.deepEqual(calls[0].filters, [
+    ["user_id", "user-1"],
+    ["entry_date", "2025-05-01"],
+    ["updated_at", expected]
+  ]);
+  assert.ok(Date.parse(calls[0].patch.updated_at) > Date.parse(expected));
+  assert.equal(result.row.updated_at, serverUpdatedAt);
+  assert.equal(result.record.mood, 4);
+  assert.equal(result.record.updatedAt, calls[0].patch.updated_at);
+});
+
+test("saveEntryRow rejects stale updates instead of overwriting", async () => {
+  const { client } = createEntryClient({ data: null, error: null });
+  const app = loadApp(client);
+  app.setState({ currentUser: { id: "user-1" }, masterKey: await generateMasterKey() });
+  await assert.rejects(
+    () => app.saveEntryRow(
+      "2025-05-01",
+      { mood: 3 },
+      "2025-05-01T10:00:00.000Z",
+      "This entry changed elsewhere. Reload your journal before saving changes."
+    ),
+    /changed elsewhere/
+  );
+});
+
+test("saveEntryRow inserts new entries and treats duplicate keys as conflicts", async () => {
+  const serverUpdatedAt = "2025-05-02T12:00:00.000Z";
+  const first = createEntryClient(() => ({
+    data: { entry_date: "2025-05-02", updated_at: serverUpdatedAt },
+    error: null
+  }));
+  const app = loadApp(first.client);
+  app.setState({ currentUser: { id: "user-1" }, masterKey: await generateMasterKey() });
+  const result = await app.saveEntryRow("2025-05-02", { mood: 5 }, null, "This entry changed elsewhere.");
+
+  assert.equal(first.calls.length, 1);
+  assert.equal(first.calls[0].op, "insert");
+  assert.equal(first.calls[0].filters.length, 0);
+  assert.equal(result.record.mood, 5);
+  assert.equal(result.record.updatedAt, first.calls[0].row.updated_at);
+
+  const duplicate = createEntryClient(() => ({
+    data: null,
+    error: { code: "23505", message: "duplicate key value violates unique constraint" }
+  }));
+  const secondApp = loadApp(duplicate.client);
+  secondApp.setState({ currentUser: { id: "user-1" }, masterKey: await generateMasterKey() });
+  await assert.rejects(
+    () => secondApp.saveEntryRow(
+      "2025-05-02",
+      { mood: 5 },
+      null,
+      "This entry changed elsewhere. Reload your journal before saving changes."
+    ),
+    /changed elsewhere/
+  );
+});

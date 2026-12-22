@@ -1,11 +1,11 @@
 # AGENTS.md
 
-Spirits is a vanilla HTML/CSS/JS encrypted mood-journal PWA (no package manager, build step, framework, or test suite). All app code lives in `app.js` (one IIFE, ~2300 lines), `index.html`, `style.css`, and `sw.js`; there are no source maps or generated files.
+Spirits is a vanilla HTML/CSS/JS encrypted mood-journal PWA (no package manager, build step, framework, or runtime dependencies). All app code lives in `app.js` (one IIFE, ~2500 lines), `index.html`, `style.css`, and `sw.js`; tests live in `test/` and use Node's built-in `node:test`. There are no source maps or generated files.
 
 ## Dev and verification
 
 - Serve locally with any static server, e.g. `python3 -m http.server 8000`. `app.js` only registers the service worker when `location.protocol !== "file:"`, and Supabase auth needs an allowed origin.
-- There is no lint/typecheck/test command. Verify changes in a browser; check `app.js` syntax with `node --check app.js`.
+- Run `node --test test/app.test.js` for pure-helper and optimistic-concurrency tests. The tests load `app.js` in a VM with a minimal DOM stub, so keep the final `initialize();` call at the end of the IIFE. There is no lint/typecheck command; check syntax with `node --check app.js` and `node --check sw.js`, and verify browser-facing changes in a browser.
 - Deployment target is GitHub Pages at `https://wito-code.github.io/spirits/`; this exact URL is hardcoded as `REDIRECT_URL` in `app.js` and must match Supabase Authentication redirect settings (see `SUPABASE.md`).
 
 ## Architecture and gotchas
