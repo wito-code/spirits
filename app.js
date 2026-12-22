@@ -1017,7 +1017,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
       day.style.setProperty("--day-text", "#fff");
       day.title = `${formatDate(date)} · ${mood?.label || "Check-in"}`;
     }
-    if (key === localDateKey(new Date())) day.classList.add("today");
+    if (key === localDateKey(dayForEntry())) day.classList.add("today");
     day.addEventListener("click", () => {
       populateForm(date);
       openView("log");
