@@ -10,11 +10,17 @@ const REDIRECT_URL = "https://wito-code.github.io/spirits/";
 const DEVICE_PIN_ITERATIONS = 310000;
 
 (() => {
-  const supabaseClient = window.supabase?.createClient(
-    SUPABASE_URL,
-    SUPABASE_ANON_KEY,
-    { auth: { persistSession: true, autoRefreshToken: true } }
-  );
+  let supabaseClient = null;
+  let supabaseClientError = "";
+  try {
+    supabaseClient = window.supabase?.createClient(
+      SUPABASE_URL,
+      SUPABASE_ANON_KEY,
+      { auth: { persistSession: true, autoRefreshToken: true } }
+    ) || null;
+  } catch (error) {
+    supabaseClientError = error?.message || String(error);
+  }
   const MOOD_PALETTE = [
     { group: "Moss & olive", colors: ["#D8D8C6", "#B6B89C", "#92977B", "#70785F", "#4F5B49"] },
     { group: "Wheat & ochre", colors: ["#E5D9B9", "#D1BC8D", "#B99D68", "#9A7848", "#765B39"] },
@@ -98,6 +104,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     analysisRecords: document.querySelector("#analysis-records"),
     appStatus: document.querySelector("#app-status"),
     appRoot: document.querySelector("#app-root"),
+    loadingScreen: document.querySelector("#loading-screen"),
     authScreen: document.querySelector("#auth-screen"),
     authForm: document.querySelector("#auth-form"),
     authEmail: document.querySelector("#auth-email"),
@@ -130,9 +137,15 @@ const DEVICE_PIN_ITERATIONS = 310000;
     recoverySetupStatus: document.querySelector("#recovery-setup-status"),
     recoveryScreen: document.querySelector("#recovery-screen"),
     recoveryForm: document.querySelector("#recovery-form"),
+    recoveryTitle: document.querySelector("#recovery-title"),
+    recoveryIntro: document.querySelector("#recovery-intro"),
+    recoveryWarning: document.querySelector("#recovery-warning"),
     recoveryPassword: document.querySelector("#recovery-password"),
+    recoveryKeyField: document.querySelector("#recovery-key-field"),
     recoveryKeyInput: document.querySelector("#recovery-key-input"),
+    recoverySubmit: document.querySelector("#recovery-submit"),
     recoveryStatus: document.querySelector("#recovery-status"),
+    recoveryLogout: document.querySelector("#recovery-logout"),
     logoutButton: document.querySelector("#logout-button"),
     lockedLogout: document.querySelector("#locked-logout"),
     fieldManagerDialog: document.querySelector("#field-manager-dialog"),
@@ -160,11 +173,14 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   let entries = {};
   let schema = [];
+  let schemaUpdatedAt = null;
   let currentUser = null;
   let masterKey = null;
   let pendingEncryptionSetup = null;
   let authMode = "login";
   let recoveryActive = false;
+  let recoveryNeedsSetup = false;
+  let pendingRecoveryCheck = null;
   let selectedGrade = null;
   let pendingDelete = null;
   let pendingShiftDate = null;
@@ -507,6 +523,49 @@ const DEVICE_PIN_ITERATIONS = 310000;
     return record;
   }
 
+  function nextUpdatedAt(previousUpdatedAt) {
+    const now = Date.now();
+    const previousTime = previousUpdatedAt ? Date.parse(previousUpdatedAt) : NaN;
+    return new Date(Number.isFinite(previousTime) && now <= previousTime ? previousTime + 1 : now).toISOString();
+  }
+
+  async function saveEntryRow(date, record, expectedUpdatedAt, conflictMessage) {
+    const nextRecord = { ...record, updatedAt: nextUpdatedAt(expectedUpdatedAt) };
+    const row = await encryptEntry(date, nextRecord);
+    let savedRow;
+    let error;
+    if (expectedUpdatedAt) {
+      ({ data: savedRow, error } = await supabaseClient
+        .from("entries")
+        .update({
+          ciphertext: row.ciphertext,
+          iv: row.iv,
+          encryption_version: row.encryption_version,
+          updated_at: row.updated_at
+        })
+        .eq("user_id", currentUser.id)
+        .eq("entry_date", date)
+        .eq("updated_at", expectedUpdatedAt)
+        .select("entry_date,updated_at")
+        .maybeSingle());
+    } else {
+      ({ data: savedRow, error } = await supabaseClient
+        .from("entries")
+        .insert(row)
+        .select("entry_date,updated_at")
+        .maybeSingle());
+    }
+    if (error) {
+      if (error.code === "23505") throw new Error(conflictMessage);
+      throw error;
+    }
+    if (!savedRow) {
+      if (expectedUpdatedAt) throw new Error(conflictMessage);
+      throw new Error("The entry could not be saved.");
+    }
+    return { record: nextRecord, row: savedRow };
+  }
+
   async function loadCloudEntries() {
     const [{ data, error }, { data: schemaRow, error: schemaError }] = await Promise.all([
       supabaseClient
@@ -523,7 +582,9 @@ const DEVICE_PIN_ITERATIONS = 310000;
     ]);
     if (error) throw error;
     if (schemaError) throw schemaError;
-    const storedSchema = schemaRow ? (await decryptEntry(schemaRow)).schema : null;
+    const storedSchemaRecord = schemaRow ? await decryptEntry(schemaRow) : null;
+    const storedSchema = storedSchemaRecord?.schema;
+    schemaUpdatedAt = storedSchemaRecord?.updatedAt || null;
     schema = schemaRow ? normalizeSchema(storedSchema) : DEFAULT_SCHEMA.map((field) => structuredClone(field));
     const decrypted = await Promise.all(data.map(async (row) => {
       const source = await decryptEntry(row);
@@ -546,18 +607,16 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   async function saveCloudEntries(records) {
     const dailyRecords = Object.fromEntries(Object.entries(records).filter(([date]) => date !== SCHEMA_ENTRY_DATE));
-    const rows = await Promise.all(Object.entries(dailyRecords).map(([date, record]) => encryptEntry(date, record)));
-    if (!rows.length) return;
-    const { data: savedRows, error } = await supabaseClient
-      .from("entries")
-      .upsert(rows, { onConflict: "user_id,entry_date" })
-      .select("entry_date,updated_at");
-    if (error) throw error;
-    const updatedAtByDate = new Map((savedRows || []).map((row) => [row.entry_date, row.updated_at]));
-    for (const [date, record] of Object.entries(dailyRecords)) {
+    const dates = Object.keys(dailyRecords);
+    if (!dates.length) return;
+    const conflictMessage = "This entry changed elsewhere. Reload your journal before saving changes.";
+    const saved = await Promise.all(dates.map(async (date) => [
+      date,
+      await saveEntryRow(date, dailyRecords[date], entries[date]?.updatedAt || null, conflictMessage)
+    ]));
+    for (const [date, { record, row }] of saved) {
       const migrated = migrateRecord(record);
-      const serverUpdatedAt = updatedAtByDate.get(date);
-      if (serverUpdatedAt) migrated.updatedAt = serverUpdatedAt;
+      migrated.updatedAt = row.updated_at;
       entries[date] = migrated;
     }
     renderHome();
@@ -567,10 +626,14 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   async function saveSchema(nextSchema) {
     const normalized = normalizeSchema(nextSchema);
-    const row = await encryptEntry(SCHEMA_ENTRY_DATE, { schema: normalized, updatedAt: new Date().toISOString() });
-    const { error } = await supabaseClient.from("entries").upsert(row, { onConflict: "user_id,entry_date" });
-    if (error) throw error;
+    const { row: savedRow } = await saveEntryRow(
+      SCHEMA_ENTRY_DATE,
+      { schema: normalized },
+      schemaUpdatedAt,
+      "The field settings changed elsewhere. Reload your journal before saving changes."
+    );
     schema = normalized;
+    schemaUpdatedAt = savedRow.updated_at;
     renderMoodOptions();
     renderMetricOptions();
     renderDailyFields();
@@ -1011,7 +1074,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
       day.style.setProperty("--day-text", "#fff");
       day.title = `${formatDate(date)} · ${mood?.label || "Check-in"}`;
     }
-    if (key === localDateKey(new Date())) day.classList.add("today");
+    if (key === localDateKey(dayForEntry())) day.classList.add("today");
     day.addEventListener("click", () => {
       populateForm(date);
       openView("log");
@@ -1344,9 +1407,14 @@ const DEVICE_PIN_ITERATIONS = 310000;
     renderAnalysisRecords([...recordMap.entries()].sort(([a], [b]) => b.localeCompare(a)), selectedFields);
   }
 
+  function fieldTypeLabel(type) {
+    return { mood: "Moods 1–9", scale: "Scale 0–9", yesno: "Yes/No", text: "Text" }[type] || type;
+  }
+
   function renderFieldManager() {
     elements.fieldManagerList.replaceChildren();
-    schema.filter((field) => !field.deletedFromForm).forEach((field, index, activeFields) => {
+    const activeFields = schema.filter((field) => !field.deletedFromForm);
+    activeFields.forEach((field, index) => {
       const item = document.createElement("article");
       item.className = "field-manager-item";
       item.draggable = true;
@@ -1358,7 +1426,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
       title.textContent = field.title;
       const badge = document.createElement("span");
       badge.className = "field-type-badge";
-      badge.textContent = { mood: "Moods 1–9", scale: "Scale 0–9", yesno: "Yes/No", text: "Text" }[field.type];
+      badge.textContent = `${fieldTypeLabel(field.type)}${field.type === "mood" ? " · Required" : ""}`;
       titleWrap.append(title, badge);
       const actions = document.createElement("div");
       actions.className = "field-manager-actions";
@@ -1381,12 +1449,15 @@ const DEVICE_PIN_ITERATIONS = 310000;
       edit.className = "button button-secondary manager-action-button";
       edit.textContent = "Edit";
       edit.addEventListener("click", () => openFieldEditor(field));
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "button button-outline manager-action-button";
-      remove.textContent = "Delete (remove from form)";
-      remove.addEventListener("click", () => openFieldDeleteDialog(field));
-      actions.append(up, down, edit, remove);
+      actions.append(up, down, edit);
+      if (field.type !== "mood") {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "button button-outline manager-action-button";
+        remove.textContent = "Delete (remove from form)";
+        remove.addEventListener("click", () => openFieldDeleteDialog(field));
+        actions.append(remove);
+      }
       summary.append(titleWrap, actions);
       item.append(summary);
       item.addEventListener("dragstart", (event) => {
@@ -1401,6 +1472,31 @@ const DEVICE_PIN_ITERATIONS = 310000;
       });
       elements.fieldManagerList.append(item);
     });
+    for (const field of schema.filter((candidate) => candidate.deletedFromForm)) {
+      const item = document.createElement("article");
+      item.className = "field-manager-item retired-field";
+      item.dataset.fieldId = field.id;
+      const summary = document.createElement("div");
+      summary.className = "field-manager-summary";
+      const titleWrap = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = field.title;
+      const badge = document.createElement("span");
+      badge.className = "field-type-badge";
+      badge.textContent = `${fieldTypeLabel(field.type)} · Retired`;
+      titleWrap.append(title, badge);
+      const actions = document.createElement("div");
+      actions.className = "field-manager-actions";
+      const restore = document.createElement("button");
+      restore.type = "button";
+      restore.className = "button button-secondary manager-action-button";
+      restore.textContent = "Restore to form";
+      restore.addEventListener("click", () => void restoreField(field.id));
+      actions.append(restore);
+      summary.append(titleWrap, actions);
+      item.append(summary);
+      elements.fieldManagerList.append(item);
+    }
   }
 
   async function persistManagedSchema(nextSchema) {
@@ -1437,9 +1533,30 @@ const DEVICE_PIN_ITERATIONS = 310000;
     await persistManagedSchema([...active, ...schema.filter((candidate) => candidate.deletedFromForm)]);
   }
 
+  async function restoreField(fieldId) {
+    const field = schema.find((candidate) => candidate.id === fieldId);
+    if (!field?.deletedFromForm) return;
+    const anotherMoodIsActive = schema.some((candidate) =>
+      candidate.id !== field.id && candidate.type === "mood" && !candidate.deletedFromForm
+    );
+    if (field.type === "mood" && anotherMoodIsActive) {
+      elements.fieldManagerStatus.textContent = "Only one mood field can be active at a time.";
+      elements.fieldManagerStatus.dataset.error = "true";
+      return;
+    }
+    await persistManagedSchema(schema.map((candidate) =>
+      candidate.id === fieldId ? { ...candidate, deletedFromForm: false } : candidate
+    ));
+  }
+
   function openFieldDeleteDialog(field) {
+    if (field.type === "mood") {
+      elements.fieldManagerStatus.textContent = "The mood field is required and cannot be removed.";
+      elements.fieldManagerStatus.dataset.error = "true";
+      return;
+    }
     pendingFieldDeleteId = field.id;
-    elements.confirmFieldDeleteMessage.textContent = `“${field.title}” will be removed from future daily logs while its recorded data remains available in Detailed Analysis.`;
+    elements.confirmFieldDeleteMessage.textContent = `“${field.title}” will be removed from future daily logs while its recorded data remains available in Detailed Analysis. You can restore it from this list later.`;
     elements.confirmFieldDeleteDialog.showModal();
   }
 
@@ -1673,6 +1790,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     masterKey = null;
     entries = {};
     schema = [];
+    schemaUpdatedAt = null;
     selectedGrade = null;
     pendingDelete = null;
     pendingShiftDate = null;
@@ -1720,15 +1838,21 @@ const DEVICE_PIN_ITERATIONS = 310000;
     const record = { ...(entries[date] || {}) };
     delete record[fieldId];
     if (isDailyRecord(record)) {
-      record.updatedAt = new Date().toISOString();
       await saveCloudEntries({ [date]: record });
     } else {
-      const { error } = await supabaseClient
+      const expectedUpdatedAt = entries[date]?.updatedAt;
+      if (!expectedUpdatedAt) throw new Error("This entry is no longer available. Reload your journal before deleting data.");
+      const { data: deletedRows, error } = await supabaseClient
         .from("entries")
         .delete()
         .eq("user_id", currentUser.id)
-        .eq("entry_date", date);
+        .eq("entry_date", date)
+        .eq("updated_at", expectedUpdatedAt)
+        .select("entry_date");
       if (error) throw error;
+      if (!Array.isArray(deletedRows) || deletedRows.length !== 1) {
+        throw new Error("This entry changed elsewhere. Reload your journal before deleting data.");
+      }
       delete entries[date];
       renderHome();
       renderData();
@@ -1752,6 +1876,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   function showAccessScreen(screen) {
     for (const candidate of [
+      elements.loadingScreen,
       elements.authScreen,
       elements.unlockScreen,
       elements.pinScreen,
@@ -1997,10 +2122,78 @@ const DEVICE_PIN_ITERATIONS = 310000;
     }
   }
 
+  function setRecoveryMode(needsSetup) {
+    recoveryNeedsSetup = needsSetup;
+    elements.recoveryTitle.innerHTML = needsSetup ? "Choose a new <em>password.</em>" : "Unlock your <em>journal.</em>";
+    elements.recoveryIntro.textContent = needsSetup
+      ? "Your account has not set up encrypted journal storage yet. Choose a new account password to finish recovery and create your Recovery Key."
+      : "Use your Recovery Key to unlock your existing entries, then choose a new account password.";
+    elements.recoveryWarning.hidden = needsSetup;
+    elements.recoveryKeyField.hidden = needsSetup;
+    elements.recoveryKeyInput.required = !needsSetup;
+    elements.recoverySubmit.textContent = needsSetup ? "Set password and continue" : "Update and unlock";
+  }
+
+  async function startRecovery(user) {
+    clearUnlockedState();
+    recoveryActive = true;
+    currentUser = user;
+    setRecoveryMode(false);
+    elements.recoveryPassword.value = "";
+    elements.recoveryKeyInput.value = "";
+    setAccessStatus(elements.recoveryStatus, "");
+    showAccessScreen(elements.recoveryScreen);
+    elements.recoveryPassword.focus();
+    const check = (async () => {
+      try {
+        const profile = await readProfile(user.id);
+        if (!recoveryActive || currentUser?.id !== user.id) return;
+        if (!hasAnyEncryptionKeys(profile)) setRecoveryMode(true);
+      } catch (error) {
+        if (!recoveryActive || currentUser?.id !== user.id) return;
+        setAccessStatus(elements.recoveryStatus, `Your encryption settings could not be checked: ${error.message}`, true);
+      }
+    })();
+    pendingRecoveryCheck = check;
+    await check;
+    if (pendingRecoveryCheck === check) pendingRecoveryCheck = null;
+  }
+
   async function handleRecovery(event) {
     event.preventDefault();
-    const recoveryKey = normalizedRecoveryKey(elements.recoveryKeyInput.value);
+    if (pendingRecoveryCheck) await pendingRecoveryCheck;
+    if (!recoveryActive || !currentUser) {
+      setAccessStatus(elements.recoveryStatus, "Your recovery session expired. Request a new password reset link and try again.", true);
+      return;
+    }
     const newPassword = elements.recoveryPassword.value;
+    if (recoveryNeedsSetup) {
+      elements.recoveryPassword.value = "";
+      setAccessStatus(elements.recoveryStatus, "");
+      let passwordUpdated = false;
+      try {
+        const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
+        if (error) throw error;
+        passwordUpdated = true;
+        const { data, error: userError } = await supabaseClient.auth.getUser();
+        if (userError) throw userError;
+        currentUser = data.user;
+        const profile = await readProfile(currentUser.id);
+        if (hasAnyEncryptionKeys(profile)) {
+          throw new Error("Encryption settings already exist. Reload Spirits and sign in with your new password.");
+        }
+        await beginFirstTimeSetup(newPassword, profile);
+        recoveryActive = false;
+      } catch (error) {
+        clearUnlockedState();
+        const prefix = passwordUpdated
+          ? "Your password was updated, but setup could not continue"
+          : "The new password could not be set";
+        setAccessStatus(elements.recoveryStatus, `${prefix}: ${error.message}`, true);
+      }
+      return;
+    }
+    const recoveryKey = normalizedRecoveryKey(elements.recoveryKeyInput.value);
     if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{16}$/.test(recoveryKey)) {
       setAccessStatus(elements.recoveryStatus, "Enter the 16-character Recovery Key. Hyphens and spaces are optional.", true);
       return;
@@ -2047,6 +2240,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     if (!supabaseClient) return;
     clearUnlockedState();
     pendingEncryptionSetup = null;
+    recoveryActive = false;
     const { error } = await supabaseClient.auth.signOut();
     if (error) {
       if (elements.appRoot.hidden) setAccessStatus(elements.unlockStatus, `Log out failed: ${error.message}`, true);
@@ -2060,7 +2254,40 @@ const DEVICE_PIN_ITERATIONS = 310000;
     elements.pinCreate.value = "";
     elements.pinConfirm.value = "";
     currentUser = null;
+    recoveryNeedsSetup = false;
+    setRecoveryMode(false);
     showAccessScreen(elements.authScreen);
+  }
+
+  function handleAuthStateChange(event, session) {
+    if (event === "PASSWORD_RECOVERY" && session?.user) {
+      void startRecovery(session.user);
+      return;
+    }
+    if (event === "INITIAL_SESSION") {
+      if (!session?.user) {
+        if (!recoveryActive) showAccessScreen(elements.authScreen);
+        return;
+      }
+      if (!recoveryActive) {
+        void showSessionGate(session.user).catch((error) => {
+          showAccessScreen(elements.unlockScreen);
+          setAccessStatus(elements.unlockStatus, `The journal could not be opened: ${error.message}`, true);
+        });
+      }
+      return;
+    }
+    if (event === "SIGNED_OUT") {
+      const storageKey = devicePinStorageKey();
+      if (storageKey) localStorage.removeItem(storageKey);
+      currentUser = null;
+      clearUnlockedState();
+      pendingEncryptionSetup = null;
+      recoveryActive = false;
+      recoveryNeedsSetup = false;
+      setRecoveryMode(false);
+      showAccessScreen(elements.authScreen);
+    }
   }
 
   function initialize() {
@@ -2195,6 +2422,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     elements.pinLockedLogout.addEventListener("click", logout);
     elements.recoverySetupForm.addEventListener("submit", handleRecoverySetup);
     elements.recoveryForm.addEventListener("submit", handleRecovery);
+    elements.recoveryLogout.addEventListener("click", logout);
     elements.logoutButton.addEventListener("click", logout);
     elements.lockedLogout.addEventListener("click", logout);
     elements.modifyFieldsButton.addEventListener("click", () => {
@@ -2215,6 +2443,13 @@ const DEVICE_PIN_ITERATIONS = 310000;
     elements.confirmFieldDeleteButton.addEventListener("click", async () => {
       const field = schema.find((candidate) => candidate.id === pendingFieldDeleteId);
       if (!field) return;
+      if (field.type === "mood") {
+        elements.confirmFieldDeleteDialog.close();
+        pendingFieldDeleteId = null;
+        elements.fieldManagerStatus.textContent = "The mood field is required and cannot be removed.";
+        elements.fieldManagerStatus.dataset.error = "true";
+        return;
+      }
       if (await persistManagedSchema(schema.map((candidate) => candidate.id === field.id ? { ...candidate, deletedFromForm: true } : candidate))) {
         elements.confirmFieldDeleteDialog.close();
         pendingFieldDeleteId = null;
@@ -2249,33 +2484,25 @@ const DEVICE_PIN_ITERATIONS = 310000;
       }
     });
 
-    if (!supabaseClient || SUPABASE_URL.includes("YOUR_PROJECT_ID") || SUPABASE_ANON_KEY.includes("YOUR_")) {
+    const supabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY) &&
+      !SUPABASE_URL.includes("YOUR_PROJECT_ID") && !SUPABASE_ANON_KEY.includes("YOUR_");
+    showAccessScreen(elements.loadingScreen);
+    if (!supabaseConfigured) {
       showAccessScreen(elements.authScreen);
       setAccessStatus(elements.authStatus, "Add your Supabase project URL and publishable/anon key at the top of app.js to enable sign-in.", true);
-    } else {
+    } else if (supabaseClientError) {
       showAccessScreen(elements.authScreen);
-      supabaseClient.auth.onAuthStateChange((event, session) => {
-        if (event === "PASSWORD_RECOVERY" && session?.user) {
-          clearUnlockedState();
-          currentUser = session.user;
-          recoveryActive = true;
-          showAccessScreen(elements.recoveryScreen);
-          elements.recoveryPassword.focus();
-        } else if (event === "INITIAL_SESSION" && session?.user && !recoveryActive) {
-          void showSessionGate(session.user).catch((error) => {
-            showAccessScreen(elements.unlockScreen);
-            setAccessStatus(elements.unlockStatus, `The journal could not be opened: ${error.message}`, true);
-          });
-        } else if (event === "SIGNED_OUT") {
-          const storageKey = devicePinStorageKey();
-          if (storageKey) localStorage.removeItem(storageKey);
-          currentUser = null;
-          clearUnlockedState();
-          pendingEncryptionSetup = null;
-          recoveryActive = false;
-          showAccessScreen(elements.authScreen);
-        }
-      });
+      setAccessStatus(elements.authStatus, `The Supabase client could not start: ${supabaseClientError}`, true);
+    } else if (!supabaseClient) {
+      showAccessScreen(elements.authScreen);
+      setAccessStatus(elements.authStatus, "The Supabase library could not be loaded. Check your connection and reload Spirits.", true);
+    } else {
+      try {
+        supabaseClient.auth.onAuthStateChange(handleAuthStateChange);
+      } catch (error) {
+        showAccessScreen(elements.authScreen);
+        setAccessStatus(elements.authStatus, `Your session could not be checked: ${error?.message || String(error)}`, true);
+      }
     }
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden" && currentUser && masterKey) {
