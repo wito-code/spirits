@@ -136,9 +136,15 @@ const DEVICE_PIN_ITERATIONS = 310000;
     recoverySetupStatus: document.querySelector("#recovery-setup-status"),
     recoveryScreen: document.querySelector("#recovery-screen"),
     recoveryForm: document.querySelector("#recovery-form"),
+    recoveryTitle: document.querySelector("#recovery-title"),
+    recoveryIntro: document.querySelector("#recovery-intro"),
+    recoveryWarning: document.querySelector("#recovery-warning"),
     recoveryPassword: document.querySelector("#recovery-password"),
+    recoveryKeyField: document.querySelector("#recovery-key-field"),
     recoveryKeyInput: document.querySelector("#recovery-key-input"),
+    recoverySubmit: document.querySelector("#recovery-submit"),
     recoveryStatus: document.querySelector("#recovery-status"),
+    recoveryLogout: document.querySelector("#recovery-logout"),
     logoutButton: document.querySelector("#logout-button"),
     lockedLogout: document.querySelector("#locked-logout"),
     fieldManagerDialog: document.querySelector("#field-manager-dialog"),
@@ -171,6 +177,8 @@ const DEVICE_PIN_ITERATIONS = 310000;
   let pendingEncryptionSetup = null;
   let authMode = "login";
   let recoveryActive = false;
+  let recoveryNeedsSetup = false;
+  let pendingRecoveryCheck = null;
   let selectedGrade = null;
   let pendingDelete = null;
   let pendingShiftDate = null;
@@ -2057,10 +2065,78 @@ const DEVICE_PIN_ITERATIONS = 310000;
     }
   }
 
+  function setRecoveryMode(needsSetup) {
+    recoveryNeedsSetup = needsSetup;
+    elements.recoveryTitle.innerHTML = needsSetup ? "Choose a new <em>password.</em>" : "Unlock your <em>journal.</em>";
+    elements.recoveryIntro.textContent = needsSetup
+      ? "Your account has not set up encrypted journal storage yet. Choose a new account password to finish recovery and create your Recovery Key."
+      : "Use your Recovery Key to unlock your existing entries, then choose a new account password.";
+    elements.recoveryWarning.hidden = needsSetup;
+    elements.recoveryKeyField.hidden = needsSetup;
+    elements.recoveryKeyInput.required = !needsSetup;
+    elements.recoverySubmit.textContent = needsSetup ? "Set password and continue" : "Update and unlock";
+  }
+
+  async function startRecovery(user) {
+    clearUnlockedState();
+    recoveryActive = true;
+    currentUser = user;
+    setRecoveryMode(false);
+    elements.recoveryPassword.value = "";
+    elements.recoveryKeyInput.value = "";
+    setAccessStatus(elements.recoveryStatus, "");
+    showAccessScreen(elements.recoveryScreen);
+    elements.recoveryPassword.focus();
+    const check = (async () => {
+      try {
+        const profile = await readProfile(user.id);
+        if (!recoveryActive || currentUser?.id !== user.id) return;
+        if (!hasAnyEncryptionKeys(profile)) setRecoveryMode(true);
+      } catch (error) {
+        if (!recoveryActive || currentUser?.id !== user.id) return;
+        setAccessStatus(elements.recoveryStatus, `Your encryption settings could not be checked: ${error.message}`, true);
+      }
+    })();
+    pendingRecoveryCheck = check;
+    await check;
+    if (pendingRecoveryCheck === check) pendingRecoveryCheck = null;
+  }
+
   async function handleRecovery(event) {
     event.preventDefault();
-    const recoveryKey = normalizedRecoveryKey(elements.recoveryKeyInput.value);
+    if (pendingRecoveryCheck) await pendingRecoveryCheck;
+    if (!recoveryActive || !currentUser) {
+      setAccessStatus(elements.recoveryStatus, "Your recovery session expired. Request a new password reset link and try again.", true);
+      return;
+    }
     const newPassword = elements.recoveryPassword.value;
+    if (recoveryNeedsSetup) {
+      elements.recoveryPassword.value = "";
+      setAccessStatus(elements.recoveryStatus, "");
+      let passwordUpdated = false;
+      try {
+        const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
+        if (error) throw error;
+        passwordUpdated = true;
+        const { data, error: userError } = await supabaseClient.auth.getUser();
+        if (userError) throw userError;
+        currentUser = data.user;
+        const profile = await readProfile(currentUser.id);
+        if (hasAnyEncryptionKeys(profile)) {
+          throw new Error("Encryption settings already exist. Reload Spirits and sign in with your new password.");
+        }
+        await beginFirstTimeSetup(newPassword, profile);
+        recoveryActive = false;
+      } catch (error) {
+        clearUnlockedState();
+        const prefix = passwordUpdated
+          ? "Your password was updated, but setup could not continue"
+          : "The new password could not be set";
+        setAccessStatus(elements.recoveryStatus, `${prefix}: ${error.message}`, true);
+      }
+      return;
+    }
+    const recoveryKey = normalizedRecoveryKey(elements.recoveryKeyInput.value);
     if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{16}$/.test(recoveryKey)) {
       setAccessStatus(elements.recoveryStatus, "Enter the 16-character Recovery Key. Hyphens and spaces are optional.", true);
       return;
@@ -2107,6 +2183,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     if (!supabaseClient) return;
     clearUnlockedState();
     pendingEncryptionSetup = null;
+    recoveryActive = false;
     const { error } = await supabaseClient.auth.signOut();
     if (error) {
       if (elements.appRoot.hidden) setAccessStatus(elements.unlockStatus, `Log out failed: ${error.message}`, true);
@@ -2120,6 +2197,8 @@ const DEVICE_PIN_ITERATIONS = 310000;
     elements.pinCreate.value = "";
     elements.pinConfirm.value = "";
     currentUser = null;
+    recoveryNeedsSetup = false;
+    setRecoveryMode(false);
     showAccessScreen(elements.authScreen);
   }
 
@@ -2255,6 +2334,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     elements.pinLockedLogout.addEventListener("click", logout);
     elements.recoverySetupForm.addEventListener("submit", handleRecoverySetup);
     elements.recoveryForm.addEventListener("submit", handleRecovery);
+    elements.recoveryLogout.addEventListener("click", logout);
     elements.logoutButton.addEventListener("click", logout);
     elements.lockedLogout.addEventListener("click", logout);
     elements.modifyFieldsButton.addEventListener("click", () => {
@@ -2328,11 +2408,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     } else {
       supabaseClient.auth.onAuthStateChange((event, session) => {
         if (event === "PASSWORD_RECOVERY" && session?.user) {
-          clearUnlockedState();
-          currentUser = session.user;
-          recoveryActive = true;
-          showAccessScreen(elements.recoveryScreen);
-          elements.recoveryPassword.focus();
+          void startRecovery(session.user);
         } else if (event === "INITIAL_SESSION" && session?.user && !recoveryActive) {
           void showSessionGate(session.user).catch((error) => {
             showAccessScreen(elements.unlockScreen);
@@ -2345,6 +2421,8 @@ const DEVICE_PIN_ITERATIONS = 310000;
           clearUnlockedState();
           pendingEncryptionSetup = null;
           recoveryActive = false;
+          recoveryNeedsSetup = false;
+          setRecoveryMode(false);
           showAccessScreen(elements.authScreen);
         }
       });

@@ -106,13 +106,14 @@
         <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
         <p class="eyebrow">ACCOUNT RECOVERY</p>
         <h1 id="recovery-title">Unlock your <em>journal.</em></h1>
-        <p class="access-intro">Use your Recovery Key to unlock your existing entries, then choose a new account password.</p>
-        <p class="recovery-warning">If you lose both your account password and Recovery Key, your old encrypted entries are permanently unrecoverable. Spirits and its administrators cannot restore them.</p>
+        <p class="access-intro" id="recovery-intro">Use your Recovery Key to unlock your existing entries, then choose a new account password.</p>
+        <p class="recovery-warning" id="recovery-warning">If you lose both your account password and Recovery Key, your old encrypted entries are permanently unrecoverable. Spirits and its administrators cannot restore them.</p>
         <form id="recovery-form" class="access-form">
           <label class="field"><span>New password</span><input id="recovery-password" type="password" autocomplete="new-password" minlength="8" required></label>
-          <label class="field"><span>Recovery Key</span><input id="recovery-key-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
-          <button class="button button-primary access-submit" type="submit">Update and unlock</button>
+          <label class="field" id="recovery-key-field"><span>Recovery Key</span><input id="recovery-key-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+          <button class="button button-primary access-submit" id="recovery-submit" type="submit">Update and unlock</button>
         </form>
+        <button class="text-button access-link" id="recovery-logout" type="button">Log out</button>
         <p class="access-status" id="recovery-status" role="status" aria-live="polite"></p>
       </div>
     </section>
