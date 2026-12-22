@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "spirits-shell-v10";
+const CACHE_NAME = "spirits-shell-v11";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -31,17 +31,23 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-async function networkFirst(request) {
+async function cachedThenRefresh(request, event) {
   const cache = await caches.open(CACHE_NAME);
-  try {
-    const response = await fetch(request);
+  const cached = await cache.match(request, { ignoreSearch: request.mode === "navigate" });
+  const refresh = fetch(request).then(async (response) => {
     if (response.ok && response.type === "basic") {
       await cache.put(request, response.clone()).catch(() => {});
     }
     return response;
+  });
+  if (cached) {
+    // Serve the cached shell immediately and refresh it in the background for the next launch.
+    event.waitUntil(refresh.then(() => undefined, () => undefined));
+    return cached;
+  }
+  try {
+    return await refresh;
   } catch {
-    const cached = await cache.match(request);
-    if (cached) return cached;
     if (request.mode === "navigate") {
       const shell = await cache.match("./index.html");
       if (shell) return shell;
@@ -52,6 +58,6 @@ async function networkFirst(request) {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET" || new URL(event.request.url).origin !== self.location.origin) return;
-  // Network-first for every same-origin asset so updated CSS, JS, and icons never stay stale while online.
-  event.respondWith(networkFirst(event.request));
+  // Stale-while-revalidate for every same-origin asset: launch from cache, refresh for next time.
+  event.respondWith(cachedThenRefresh(event.request, event));
 });
