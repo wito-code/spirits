@@ -4,6 +4,10 @@
 
 The app uses the existing `public.profiles` and `public.entries` tables. This feature requires no table changes or SQL migration; do not drop or reinitialize existing tables.
 
+## Security invariants
+
+Both `profiles` and `entries` must keep Row Level Security enabled. Every policy must restrict access to `auth.uid() = user_id`; `profiles` needs select/insert/update, while `entries` needs select/insert/update/delete. `entries` also relies on its primary key `(user_id, entry_date)` for upserts. Do not add public or anon policies, and do not weaken these checks.
+
 The browser stores only AES-GCM-wrapped Master Keys in `profiles`; entries contain encrypted JSON ciphertext, an IV, and an encryption version. The password and Recovery Key wraps use separate random salts and IVs with PBKDF2-SHA-256 (310,000 iterations). The app never sends readable journal values or field definitions to Supabase. The encrypted field schema uses `entries.entry_date = '0001-01-01'`; this requires no database schema or SQL migration. Keep `encryption_version` and the payload's JSON `version` when evolving formats.
 
 ## App configuration
