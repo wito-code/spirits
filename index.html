@@ -38,7 +38,14 @@
     <link rel="stylesheet" href="style.css">
   </head>
   <body>
-    <section class="access-screen" id="auth-screen" aria-labelledby="access-title">
+    <section class="access-screen loading-screen" id="loading-screen" aria-label="Opening Spirits">
+      <div class="loading-content" role="status" aria-live="polite">
+        <img class="loading-seal" src="icon-192.png" width="112" height="112" alt="">
+        <p class="loading-label">Opening your journal…</p>
+      </div>
+    </section>
+
+    <section class="access-screen" id="auth-screen" aria-labelledby="access-title" hidden>
       <div class="access-card">
         <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
         <p class="eyebrow">A PRIVATE PLACE TO CHECK IN</p>

@@ -104,6 +104,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     analysisRecords: document.querySelector("#analysis-records"),
     appStatus: document.querySelector("#app-status"),
     appRoot: document.querySelector("#app-root"),
+    loadingScreen: document.querySelector("#loading-screen"),
     authScreen: document.querySelector("#auth-screen"),
     authForm: document.querySelector("#auth-form"),
     authEmail: document.querySelector("#auth-email"),
@@ -1875,6 +1876,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
   function showAccessScreen(screen) {
     for (const candidate of [
+      elements.loadingScreen,
       elements.authScreen,
       elements.unlockScreen,
       elements.pinScreen,
@@ -2257,6 +2259,37 @@ const DEVICE_PIN_ITERATIONS = 310000;
     showAccessScreen(elements.authScreen);
   }
 
+  function handleAuthStateChange(event, session) {
+    if (event === "PASSWORD_RECOVERY" && session?.user) {
+      void startRecovery(session.user);
+      return;
+    }
+    if (event === "INITIAL_SESSION") {
+      if (!session?.user) {
+        if (!recoveryActive) showAccessScreen(elements.authScreen);
+        return;
+      }
+      if (!recoveryActive) {
+        void showSessionGate(session.user).catch((error) => {
+          showAccessScreen(elements.unlockScreen);
+          setAccessStatus(elements.unlockStatus, `The journal could not be opened: ${error.message}`, true);
+        });
+      }
+      return;
+    }
+    if (event === "SIGNED_OUT") {
+      const storageKey = devicePinStorageKey();
+      if (storageKey) localStorage.removeItem(storageKey);
+      currentUser = null;
+      clearUnlockedState();
+      pendingEncryptionSetup = null;
+      recoveryActive = false;
+      recoveryNeedsSetup = false;
+      setRecoveryMode(false);
+      showAccessScreen(elements.authScreen);
+    }
+  }
+
   function initialize() {
     renderMoodOptions();
     setAuthMode("login");
@@ -2453,34 +2486,23 @@ const DEVICE_PIN_ITERATIONS = 310000;
 
     const supabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY) &&
       !SUPABASE_URL.includes("YOUR_PROJECT_ID") && !SUPABASE_ANON_KEY.includes("YOUR_");
-    showAccessScreen(elements.authScreen);
+    showAccessScreen(elements.loadingScreen);
     if (!supabaseConfigured) {
+      showAccessScreen(elements.authScreen);
       setAccessStatus(elements.authStatus, "Add your Supabase project URL and publishable/anon key at the top of app.js to enable sign-in.", true);
     } else if (supabaseClientError) {
+      showAccessScreen(elements.authScreen);
       setAccessStatus(elements.authStatus, `The Supabase client could not start: ${supabaseClientError}`, true);
     } else if (!supabaseClient) {
+      showAccessScreen(elements.authScreen);
       setAccessStatus(elements.authStatus, "The Supabase library could not be loaded. Check your connection and reload Spirits.", true);
     } else {
-      supabaseClient.auth.onAuthStateChange((event, session) => {
-        if (event === "PASSWORD_RECOVERY" && session?.user) {
-          void startRecovery(session.user);
-        } else if (event === "INITIAL_SESSION" && session?.user && !recoveryActive) {
-          void showSessionGate(session.user).catch((error) => {
-            showAccessScreen(elements.unlockScreen);
-            setAccessStatus(elements.unlockStatus, `The journal could not be opened: ${error.message}`, true);
-          });
-        } else if (event === "SIGNED_OUT") {
-          const storageKey = devicePinStorageKey();
-          if (storageKey) localStorage.removeItem(storageKey);
-          currentUser = null;
-          clearUnlockedState();
-          pendingEncryptionSetup = null;
-          recoveryActive = false;
-          recoveryNeedsSetup = false;
-          setRecoveryMode(false);
-          showAccessScreen(elements.authScreen);
-        }
-      });
+      try {
+        supabaseClient.auth.onAuthStateChange(handleAuthStateChange);
+      } catch (error) {
+        showAccessScreen(elements.authScreen);
+        setAccessStatus(elements.authStatus, `Your session could not be checked: ${error?.message || String(error)}`, true);
+      }
     }
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden" && currentUser && masterKey) {

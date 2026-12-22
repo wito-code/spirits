@@ -27,6 +27,12 @@ function loadApp(mockSupabaseClient = null) {
     isDailyRecord,
     nextUpdatedAt,
     saveEntryRow,
+    handleAuthStateChange,
+    getElements() { return elements; },
+    setLocalStorage(key, value) {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    },
     setState(state) {
       if ("schema" in state) schema = state.schema;
       if ("entries" in state) entries = state.entries;
@@ -40,7 +46,32 @@ function loadApp(mockSupabaseClient = null) {
   };
 })();
 `);
-  const element = {};
+  const elementNodes = new Map();
+  const storageValues = new Map();
+  function getElement(selector) {
+    if (!elementNodes.has(selector)) {
+      elementNodes.set(selector, {
+        selector,
+        hidden: false,
+        textContent: "",
+        value: "",
+        checked: false,
+        disabled: false,
+        dataset: {},
+        classList: { toggle() {}, add() {}, remove() {} },
+        addEventListener() {},
+        replaceChildren() {},
+        reset() {},
+        focus() {},
+        close() {},
+        showModal() {},
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        setAttribute() {}
+      });
+    }
+    return elementNodes.get(selector);
+  }
   const context = vm.createContext({
     console,
     crypto: webcrypto,
@@ -51,7 +82,7 @@ function loadApp(mockSupabaseClient = null) {
     structuredClone,
     Intl,
     document: {
-      querySelector: () => element,
+      querySelector: getElement,
       querySelectorAll: () => []
     },
     window: {
@@ -63,9 +94,9 @@ function loadApp(mockSupabaseClient = null) {
     location: { protocol: "https:", href: "https://example.test/" },
     navigator: {},
     localStorage: {
-      getItem: () => null,
-      setItem: () => {},
-      removeItem: () => {}
+      getItem: (key) => storageValues.has(key) ? storageValues.get(key) : null,
+      setItem: (key, value) => storageValues.set(key, String(value)),
+      removeItem: (key) => storageValues.delete(key)
     },
     setTimeout,
     clearTimeout
@@ -288,4 +319,37 @@ test("saveEntryRow inserts new entries and treats duplicate keys as conflicts", 
     ),
     /changed elsewhere/
   );
+});
+
+test("startup waits for INITIAL_SESSION before choosing the access screen", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /id="loading-screen"/);
+  assert.match(html, /id="auth-screen"[^>]*\bhidden\b/);
+
+  const app = loadApp();
+  const elements = app.getElements();
+  assert.equal(elements.authScreen.hidden, false);
+
+  app.handleAuthStateChange("INITIAL_SESSION", null);
+  assert.equal(elements.loadingScreen.hidden, true);
+  assert.equal(elements.authScreen.hidden, false);
+  assert.equal(elements.pinScreen.hidden, true);
+
+  const user = { id: "user-1", email: "journal@example.test" };
+  app.handleAuthStateChange("INITIAL_SESSION", { user });
+  assert.equal(elements.loadingScreen.hidden, true);
+  assert.equal(elements.authScreen.hidden, true);
+  assert.equal(elements.pinScreen.hidden, true);
+  assert.equal(elements.unlockScreen.hidden, false);
+
+  app.setLocalStorage(`spirits-device-key:${user.id}`, "{}");
+  app.handleAuthStateChange("INITIAL_SESSION", { user });
+  assert.equal(elements.loadingScreen.hidden, true);
+  assert.equal(elements.authScreen.hidden, true);
+  assert.equal(elements.unlockScreen.hidden, true);
+  assert.equal(elements.pinScreen.hidden, false);
+
+  app.handleAuthStateChange("SIGNED_OUT", null);
+  assert.equal(elements.authScreen.hidden, false);
+  assert.equal(elements.pinScreen.hidden, true);
 });

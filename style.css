@@ -439,6 +439,14 @@ h1, h2, h3, .today-number, .period-control strong, .analysis-record-group h3,
 .site-footer { border-color: var(--line); color: var(--muted); font-size: 12px; }
 .site-footer > span:first-child { color: var(--ink); font-size: 16px; font-weight: 500; letter-spacing: 0; }
 .access-screen { background: var(--paper); }
+.access-screen.loading-screen { background: #2E2926; }
+.loading-content { display: grid; justify-items: center; gap: 22px; text-align: center; }
+.loading-seal { width: clamp(92px, 28vw, 112px); height: auto; aspect-ratio: 1; filter: drop-shadow(0 18px 30px rgba(0, 0, 0, .32)); animation: loading-breathe 2.4s ease-in-out infinite; }
+.loading-label { margin: 0; color: #D8D0C0; font-size: 14px; letter-spacing: .02em; }
+@keyframes loading-breathe {
+  0%, 100% { opacity: .82; transform: scale(.985); }
+  50% { opacity: 1; transform: scale(1); }
+}
 .access-card { border-color: var(--line); border-radius: 3px; background: var(--white); box-shadow: none; }
 .access-brand { margin-bottom: 32px; color: var(--ink); text-decoration: none; }
 .access-card h1 { font-size: clamp(40px, 9vw, 54px); line-height: 1; letter-spacing: -1px; font-weight: 400; }
