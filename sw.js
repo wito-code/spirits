@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "spirits-shell-v18";
+const CACHE_NAME = "spirits-shell-v19";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -24,11 +24,18 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((names) => Promise.all(names.filter((name) => name.startsWith("spirits-shell-") && name !== CACHE_NAME).map((name) => caches.delete(name))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names
+      .filter((name) => name.startsWith("spirits-shell-") && name !== CACHE_NAME)
+      .map((name) => caches.delete(name)));
+    await self.clients.claim();
+    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    await Promise.allSettled(clients.map((client) => {
+      if (typeof client.navigate !== "function") return undefined;
+      return Promise.resolve(client.navigate(client.url)).catch(() => undefined);
+    }));
+  })());
 });
 
 async function cachedThenRefresh(request, event) {

@@ -409,70 +409,156 @@ const JOURNAL_ENTITY_MAP = {
     return journalPlainText(value).trim().length > 0;
   }
 
+  function defaultSchema() {
+    return DEFAULT_SCHEMA.map((field) => structuredClone(field));
+  }
+
+  function normalizeSchemaField(candidate, ids) {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate) ||
+        typeof candidate.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(candidate.id) ||
+        ids.has(candidate.id) ||
+        !["mood", "scale", "yesno", "text", "journal"].includes(candidate.type) ||
+        typeof candidate.title !== "string" || !candidate.title.trim()) return null;
+    if ((candidate.type === "journal" && candidate.id !== JOURNAL_FIELD_ID) ||
+        (candidate.id === JOURNAL_FIELD_ID && candidate.type !== "journal")) return null;
+    const field = {
+      id: candidate.id,
+      type: candidate.type,
+      title: candidate.title.trim().slice(0, 80),
+      deletedFromForm: candidate.deletedFromForm === true
+    };
+    if (field.type === "mood") {
+      if (!Array.isArray(candidate.options)) return null;
+      field.options = candidate.options.filter((option) =>
+        Number.isInteger(option?.value) && option.value >= 1 && option.value <= 9 &&
+        typeof option.label === "string" && option.label.trim() &&
+        /^#[0-9a-f]{6}$/i.test(option.color)
+      ).map((option) => {
+        const color = option.color.toLowerCase();
+        return {
+          value: option.value,
+          label: option.label.trim().slice(0, 48),
+          color: LEGACY_MOOD_COLORS.get(color) || color
+        };
+      });
+      if (field.options.length !== candidate.options.length || !field.options.length ||
+          new Set(field.options.map((option) => option.value)).size !== field.options.length) return null;
+    } else if (field.type === "scale") {
+      if (!Number.isInteger(candidate.min) || !Number.isInteger(candidate.max) ||
+          candidate.min < 0 || candidate.max > 9 || candidate.min > candidate.max ||
+          !Array.isArray(candidate.labels) || candidate.labels.length !== candidate.max - candidate.min + 1) return null;
+      field.min = candidate.min;
+      field.max = candidate.max;
+      field.labels = candidate.labels.map((label) => String(label).trim().slice(0, 48));
+    } else if (field.type === "text") {
+      field.size = candidate.size === "big" ? "big" : "small";
+    } else if (field.type === "journal") {
+      field.title = JOURNAL_FIELD_TITLE;
+      field.deletedFromForm = false;
+    }
+    return field;
+  }
+
+  function ensureJournalField(fields) {
+    if (!fields.some((field) => field.type === "journal")) {
+      const journal = { id: JOURNAL_FIELD_ID, type: "journal", title: JOURNAL_FIELD_TITLE, deletedFromForm: false };
+      const moodIndex = fields.findIndex((field) => field.type === "mood");
+      if (moodIndex >= 0) fields.splice(moodIndex + 1, 0, journal);
+      else fields.unshift(journal);
+    }
+    return fields;
+  }
+
   function normalizeSchema(input) {
-    if (!Array.isArray(input)) return DEFAULT_SCHEMA.map((field) => structuredClone(field));
-    if (input.length === 0) return DEFAULT_SCHEMA.map((field) => structuredClone(field));
+    if (!Array.isArray(input) || input.length === 0) return defaultSchema();
     const ids = new Set();
     const normalized = [];
     for (const candidate of input) {
-      if (!candidate || typeof candidate !== "object" || typeof candidate.id !== "string" ||
-          !/^[a-zA-Z0-9_-]{1,80}$/.test(candidate.id) || ids.has(candidate.id) ||
-          !["mood", "scale", "yesno", "text", "journal"].includes(candidate.type) ||
-          typeof candidate.title !== "string" || !candidate.title.trim()) continue;
-      if ((candidate.type === "journal" && candidate.id !== JOURNAL_FIELD_ID) ||
-          (candidate.id === JOURNAL_FIELD_ID && candidate.type !== "journal")) continue;
-      const field = {
-        id: candidate.id,
-        type: candidate.type,
-        title: candidate.title.trim().slice(0, 80),
-        deletedFromForm: candidate.deletedFromForm === true
-      };
-      if (field.type === "mood") {
-        if (!Array.isArray(candidate.options)) continue;
-        field.options = candidate.options.filter((option) =>
-          Number.isInteger(option?.value) && option.value >= 1 && option.value <= 9 &&
-          typeof option.label === "string" && option.label.trim() &&
-          /^#[0-9a-f]{6}$/i.test(option.color)
-        ).map((option) => {
-          const color = option.color.toLowerCase();
-          return {
-            value: option.value,
-            label: option.label.trim().slice(0, 48),
-            color: LEGACY_MOOD_COLORS.get(color) || color
-          };
-        });
-        if (field.options.length !== candidate.options.length || !field.options.length ||
-            new Set(field.options.map((option) => option.value)).size !== field.options.length) continue;
-      } else if (field.type === "scale") {
-        if (!Number.isInteger(candidate.min) || !Number.isInteger(candidate.max) ||
-            candidate.min < 0 || candidate.max > 9 || candidate.min > candidate.max ||
-            !Array.isArray(candidate.labels) || candidate.labels.length !== candidate.max - candidate.min + 1) continue;
-        field.min = candidate.min;
-        field.max = candidate.max;
-        field.labels = candidate.labels.map((label) => String(label).trim().slice(0, 48));
-      } else if (field.type === "text") {
-        field.size = candidate.size === "big" ? "big" : "small";
-      } else if (field.type === "journal") {
-        field.title = JOURNAL_FIELD_TITLE;
-        field.deletedFromForm = false;
-      }
+      const field = normalizeSchemaField(candidate, ids);
+      if (!field) continue;
       ids.add(field.id);
       normalized.push(field);
     }
     if (normalized.length !== input.length) throw new Error("The encrypted field schema is invalid; no schema was changed.");
-    if (!normalized.some((field) => field.type === "journal")) {
-      const journal = { id: JOURNAL_FIELD_ID, type: "journal", title: JOURNAL_FIELD_TITLE, deletedFromForm: false };
-      const moodIndex = normalized.findIndex((field) => field.type === "mood");
-      if (moodIndex >= 0) normalized.splice(moodIndex + 1, 0, journal);
-      else normalized.unshift(journal);
+    return ensureJournalField(normalized);
+  }
+
+  function legacySchemaFields(input) {
+    if (!input || typeof input !== "object" || Array.isArray(input) || !Array.isArray(input.fields)) return null;
+    return input.fields.map((field) => {
+      if (!field || typeof field !== "object" || Array.isArray(field) || field.type !== "scale") return field;
+      const labels = field.labels && typeof field.labels === "object" && !Array.isArray(field.labels) ? field.labels : {};
+      const labeledValues = Object.keys(labels).map(Number)
+        .filter((value) => Number.isInteger(value) && value >= 0 && value <= 9)
+        .sort((a, b) => a - b);
+      const min = Number.isInteger(field.min) && field.min >= 0 && field.min <= 9
+        ? field.min
+        : (labeledValues.length ? labeledValues[0] : 0);
+      const rawMax = Number.isInteger(field.max) && field.max >= 0 && field.max <= 9
+        ? field.max
+        : (labeledValues.length ? labeledValues[labeledValues.length - 1] : 9);
+      const max = Math.max(min, rawMax);
+      return {
+        id: field.id,
+        type: "scale",
+        title: field.title,
+        deletedFromForm: field.deletedFromForm === true,
+        min,
+        max,
+        labels: Array.from({ length: max - min + 1 }, (_, index) => {
+          const value = min + index;
+          const label = labels[value];
+          return typeof label === "string" && label.trim() ? label.trim().slice(0, 48) : String(value);
+        })
+      };
+    });
+  }
+
+  function recoverSchema(input) {
+    let source = input;
+    let legacyFormat = false;
+    const legacyFields = legacySchemaFields(input);
+    if (legacyFields) {
+      source = legacyFields;
+      legacyFormat = true;
     }
-    return normalized;
+    if (!Array.isArray(source) || source.length === 0) {
+      return {
+        schema: defaultSchema(),
+        droppedInvalid: input !== undefined && input !== null && input !== "" && !Array.isArray(input) && !legacyFormat
+      };
+    }
+    const ids = new Set();
+    const normalized = [];
+    let droppedInvalid = false;
+    for (const candidate of source) {
+      const field = normalizeSchemaField(candidate, ids);
+      if (!field) {
+        droppedInvalid = true;
+        continue;
+      }
+      ids.add(field.id);
+      normalized.push(field);
+    }
+    if (!normalized.length) {
+      return { schema: defaultSchema(), droppedInvalid };
+    }
+    if (!normalized.some((field) => field.type === "mood")) {
+      const mood = DEFAULT_SCHEMA.find((field) => field.type === "mood");
+      normalized.unshift(structuredClone(mood));
+    }
+    return { schema: ensureJournalField(normalized), droppedInvalid };
   }
 
   function migrateRecord(source) {
     const record = {};
     if (!source || typeof source !== "object" || Array.isArray(source)) return record;
-    for (const [key, value] of Object.entries(source)) {
+    const legacyValues = source.values && typeof source.values === "object" && !Array.isArray(source.values)
+      ? source.values
+      : null;
+    const flat = legacyValues ? { ...legacyValues, ...source } : source;
+    for (const [key, value] of Object.entries(flat)) {
+      if (key === "values") continue;
       if (key === "updatedAt" && typeof value === "string") {
         record.updatedAt = value;
         continue;
@@ -1009,14 +1095,24 @@ const JOURNAL_ENTITY_MAP = {
     const storedSchemaRecord = schemaRow ? await decryptEntry(schemaRow) : null;
     const storedSchema = storedSchemaRecord?.schema;
     schemaUpdatedAt = storedSchemaRecord?.updatedAt || null;
-    schema = schemaRow ? normalizeSchema(storedSchema) : DEFAULT_SCHEMA.map((field) => structuredClone(field));
+    let schemaDroppedInvalid = false;
+    if (schemaRow) {
+      const recovered = recoverSchema(storedSchema);
+      schema = recovered.schema;
+      schemaDroppedInvalid = recovered.droppedInvalid;
+    } else {
+      schema = defaultSchema();
+    }
     const decrypted = await Promise.all(data.map(async (row) => {
       const source = await decryptEntry(row);
-      const needsMigration = Object.keys(source).some((key) => key === "grade" || (key !== "updatedAt" && !schema.some((field) => field.id === key)));
+      const needsMigration = !schemaDroppedInvalid && Object.keys(source).some((key) =>
+        key === "grade" || key === "values" ||
+        (key !== "updatedAt" && !schema.some((field) => field.id === key))
+      );
       return [row.entry_date, migrateRecord(source), needsMigration];
     }));
     entries = sanitizeDailyEntries(Object.fromEntries(decrypted.map(([date, record]) => [date, record])));
-    if (!schemaRow || JSON.stringify(schema) !== JSON.stringify(storedSchema)) await saveSchema(schema);
+    if (!schemaRow || (!schemaDroppedInvalid && JSON.stringify(schema) !== JSON.stringify(storedSchema))) await saveSchema(schema);
     const migratedRecords = Object.fromEntries(
       decrypted
         .filter(([, record, needsMigration]) => needsMigration && isDailyRecord(record))
@@ -3175,7 +3271,7 @@ const JOURNAL_ENTITY_MAP = {
     });
 
     if ("serviceWorker" in navigator && location.protocol !== "file:") {
-      navigator.serviceWorker.register("./sw.js").catch((error) => {
+      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch((error) => {
         setStatus(`Offline support could not be enabled: ${error.message}`, true);
       });
     }
