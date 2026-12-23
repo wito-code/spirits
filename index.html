@@ -193,7 +193,7 @@
             <div class="welcome-copy">
               <p class="eyebrow" id="today-label">TODAY</p>
               <h1 id="home-title">A place<br><span>for each day.</span></h1>
-              <p class="welcome-description">Pick a mood, add any details you want to keep, and save today’s entry. Everything is encrypted on this device.</p>
+              <p class="welcome-description">Pick a mood, write whatever is on your mind, and save today’s entry. Everything is encrypted on this device.</p>
               <div class="home-actions">
                 <button class="button button-primary button-large" id="log-day-button" type="button">
                   <span class="button-icon" aria-hidden="true">＋</span>
@@ -226,7 +226,7 @@
             <button class="back-link" type="button" data-view="home"><span aria-hidden="true">←</span> Home</button>
             <p class="eyebrow">DAILY ENTRY</p>
             <h1 id="log-title">How did today <em>feel?</em></h1>
-            <p class="page-intro">Pick the mood that fits best, then add any details you want to keep.</p>
+            <p class="page-intro">Pick the mood that fits best, then write in your journal or add any details you want to keep.</p>
           </div>
           <form id="entry-form">
             <input id="entry-date" name="date" type="hidden">
@@ -239,9 +239,28 @@
               <p class="field-error" id="mood-error" role="alert" hidden>Choose a mood before saving.</p>
             </section>
 
-            <details class="form-card details-card" id="details-card">
+            <section class="form-card journal-card" id="journal-card" aria-labelledby="journal-label">
+              <div class="form-card-heading journal-heading">
+                <div><p class="card-kicker">02 / JOURNAL</p><h2 id="journal-label">Journal</h2></div>
+                <span class="optional-tag">Optional</span>
+              </div>
+              <div class="journal-toolbar" role="toolbar" aria-label="Journal formatting">
+                <button class="journal-format-button" id="journal-bold-button" type="button" aria-label="Bold" aria-pressed="false" title="Bold (Ctrl/⌘ B)"><strong>B</strong></button>
+                <button class="journal-format-button" id="journal-italic-button" type="button" aria-label="Italic" aria-pressed="false" title="Italic (Ctrl/⌘ I)"><em>I</em></button>
+                <span class="journal-toolbar-hint">Select text to make it bold or italic.</span>
+              </div>
+              <div class="journal-page">
+                <div class="journal-editor" id="journal-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="journal-label" data-placeholder="Write freely…" data-empty="true" spellcheck="true"></div>
+              </div>
+              <div class="journal-actions">
+                <p class="journal-hint">The ruled page grows as you write.</p>
+                <button class="text-button journal-resize-button" id="journal-resize-button" type="button" aria-expanded="false">Expand</button>
+              </div>
+            </section>
+
+            <details class="form-card details-card" id="details-card" open>
               <summary class="form-card-heading details-summary">
-                <span><span class="card-kicker">02 / DETAILS</span><strong>More details</strong></span>
+                <span><span class="card-kicker">03 / DETAILS</span><strong>More details</strong></span>
                 <span class="optional-tag">Optional <span class="chevron" aria-hidden="true">⌄</span></span>
               </summary>
               <div class="details-content">

@@ -10,6 +10,15 @@ const REDIRECT_URL = "https://wito-code.github.io/spirits/";
 const DEVICE_PIN_ITERATIONS = 310000;
 const PIN_LENGTH = 4;
 const DEVICE_PIN_VERSION = 2;
+const JOURNAL_FIELD_ID = "journal";
+const JOURNAL_FIELD_TITLE = "Journal";
+const JOURNAL_ENTITY_MAP = {
+  amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: "\u00a0",
+  mdash: "\u2014", ndash: "\u2013", hellip: "\u2026", bull: "\u2022", middot: "\u00b7",
+  lsquo: "\u2018", rsquo: "\u2019", ldquo: "\u201c", rdquo: "\u201d",
+  copy: "\u00a9", reg: "\u00ae", trade: "\u2122", deg: "\u00b0",
+  times: "\u00d7", divide: "\u00f7", euro: "\u20ac", pound: "\u00a3"
+};
 
 (() => {
   let supabaseClient = null;
@@ -50,6 +59,7 @@ const DEVICE_PIN_VERSION = 2;
         { value: 6, label: "Bliss", color: "#B99A5F" }
       ]
     },
+    { id: "journal", type: "journal", title: "Journal" },
     { id: "work", type: "scale", title: "Work intensity", min: 1, max: 5, labels: ["Very light", "Light", "Medium", "Intense", "Very intense"] },
     { id: "social", type: "scale", title: "Social intensity", min: 1, max: 5, labels: ["Very light", "Light", "Medium", "Intense", "Very intense"] },
     { id: "chakra", type: "yesno", title: "Second chakra struggle" },
@@ -67,6 +77,12 @@ const DEVICE_PIN_VERSION = 2;
     entryDate: document.querySelector("#entry-date"),
     moodOptions: document.querySelector("#mood-options"),
     moodError: document.querySelector("#mood-error"),
+    journalCard: document.querySelector("#journal-card"),
+    journalLabel: document.querySelector("#journal-label"),
+    journalEditor: document.querySelector("#journal-editor"),
+    journalBoldButton: document.querySelector("#journal-bold-button"),
+    journalItalicButton: document.querySelector("#journal-italic-button"),
+    journalResizeButton: document.querySelector("#journal-resize-button"),
     dailyFields: document.querySelector("#daily-fields"),
     detailsCard: document.querySelector("#details-card"),
     modifyFieldsButton: document.querySelector("#modify-fields-button"),
@@ -246,20 +262,162 @@ const DEVICE_PIN_VERSION = 2;
       schema.find((field) => field.type === "mood");
   }
 
+  function journalField() {
+    return schema.find((field) => field.type === "journal" && !field.deletedFromForm) ||
+      schema.find((field) => field.type === "journal");
+  }
+
+  function isRequiredField(field) {
+    return field?.type === "mood" || field?.type === "journal";
+  }
+
+  function activeDetailFields() {
+    return schema.filter((field) => !field.deletedFromForm && field.type !== "mood" && field.type !== "journal");
+  }
+
   function moodForValue(value) {
     return moodField()?.options.find((option) => option.value === Number(value)) || null;
   }
 
+  function decodeJournalEntities(text) {
+    return String(text).replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]+);/gi, (match, entity) => {
+      if (entity[0] === "#") {
+        const hex = entity[1].toLowerCase() === "x";
+        const code = Number.parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
+        if (Number.isInteger(code) && code > 0 && code <= 0x10ffff) {
+          try { return String.fromCodePoint(code); } catch { return match; }
+        }
+        return match;
+      }
+      const named = JOURNAL_ENTITY_MAP[entity.toLowerCase()];
+      return named !== undefined ? named : match;
+    });
+  }
+
+  function escapeJournalText(text) {
+    return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function sanitizeJournalHtml(input) {
+    if (typeof input !== "string" || !input) return "";
+    const stack = [];
+    const semanticTags = { b: "strong", strong: "strong", i: "em", em: "em", div: "div", p: "div" };
+    const skippedTags = new Set(["script", "style", "template", "textarea", "title", "iframe", "object", "embed", "svg", "math", "noscript", "xmp", "plaintext"]);
+    let output = "";
+    let skipTag = null;
+    const tokenPattern = /<!--[\s\S]*?-->|<\/?([a-zA-Z][a-zA-Z0-9:-]*)([^>]*)>|([^<]+)|</g;
+    let match;
+    while ((match = tokenPattern.exec(input))) {
+      const whole = match[0];
+      const rawTag = match[1];
+      if (skipTag) {
+        if (rawTag && whole.startsWith("</") && rawTag.toLowerCase() === skipTag) skipTag = null;
+        continue;
+      }
+      if (match[3] !== undefined) {
+        const decoded = decodeJournalEntities(match[3]).replace(/\r\n?/g, "\n");
+        output += decoded.split("\n").map(escapeJournalText).join("<br>");
+        continue;
+      }
+      if (whole.startsWith("<!--")) continue;
+      if (whole === "<") {
+        output += "&lt;";
+        continue;
+      }
+      if (!rawTag) continue;
+      const tag = rawTag.toLowerCase();
+      const closing = whole.startsWith("</");
+      const selfClosing = /\/\s*>$/.test(whole);
+      if (closing) {
+        for (let index = stack.length - 1; index >= 0; index -= 1) {
+          if (stack[index].source === tag) {
+            while (stack.length > index) {
+              const entry = stack.pop();
+              for (let outIndex = entry.out.length - 1; outIndex >= 0; outIndex -= 1) {
+                output += `</${entry.out[outIndex]}>`;
+              }
+            }
+            break;
+          }
+        }
+        continue;
+      }
+      if (tag === "br") {
+        output += "<br>";
+        continue;
+      }
+      if (skippedTags.has(tag)) {
+        if (!selfClosing) skipTag = tag;
+        continue;
+      }
+      const mapped = semanticTags[tag];
+      const outTags = [];
+      if (mapped) {
+        outTags.push(mapped);
+      } else if (tag === "span") {
+        const attributes = match[2] || "";
+        const styleMatch = attributes.match(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+        const style = styleMatch ? (styleMatch[1] || styleMatch[2] || styleMatch[3] || "") : "";
+        const weightMatch = style.match(/font-weight\s*:\s*([^;]+)/i);
+        const styleOnlyMatch = style.match(/font-style\s*:\s*([^;]+)/i);
+        if (weightMatch && /(bold|bolder|[6-9]00)/i.test(weightMatch[1])) outTags.push("strong");
+        if (styleOnlyMatch && /(italic|oblique)/i.test(styleOnlyMatch[1])) outTags.push("em");
+      }
+      for (const outTag of outTags) output += `<${outTag}>`;
+      if (mapped || tag === "span") {
+        if (selfClosing) {
+          for (let outIndex = outTags.length - 1; outIndex >= 0; outIndex -= 1) {
+            output += `</${outTags[outIndex]}>`;
+          }
+        } else {
+          stack.push({ source: tag, out: outTags });
+        }
+      }
+    }
+    while (stack.length) {
+      const entry = stack.pop();
+      for (let outIndex = entry.out.length - 1; outIndex >= 0; outIndex -= 1) {
+        output += `</${entry.out[outIndex]}>`;
+      }
+    }
+    return output;
+  }
+
+  function journalPlainText(value) {
+    if (typeof value !== "string" || !value) return "";
+    const html = sanitizeJournalHtml(value);
+    let text = "";
+    const tokenPattern = /<br>|<\/?div>|<\/?strong>|<\/?em>|([^<]+)/g;
+    let match;
+    while ((match = tokenPattern.exec(html))) {
+      const token = match[0];
+      if (token === "<br>") {
+        text += "\n";
+      } else if (token === "<div>" || token === "</div>") {
+        if (text && !text.endsWith("\n")) text += "\n";
+      } else if (match[1] !== undefined) {
+        text += decodeJournalEntities(match[1]);
+      }
+    }
+    return text.endsWith("\n") ? text.slice(0, -1) : text;
+  }
+
+  function journalHasContent(value) {
+    return journalPlainText(value).trim().length > 0;
+  }
+
   function normalizeSchema(input) {
     if (!Array.isArray(input)) return DEFAULT_SCHEMA.map((field) => structuredClone(field));
-    if (input.length === 0) return [];
+    if (input.length === 0) return DEFAULT_SCHEMA.map((field) => structuredClone(field));
     const ids = new Set();
     const normalized = [];
     for (const candidate of input) {
       if (!candidate || typeof candidate !== "object" || typeof candidate.id !== "string" ||
           !/^[a-zA-Z0-9_-]{1,80}$/.test(candidate.id) || ids.has(candidate.id) ||
-          !["mood", "scale", "yesno", "text"].includes(candidate.type) ||
+          !["mood", "scale", "yesno", "text", "journal"].includes(candidate.type) ||
           typeof candidate.title !== "string" || !candidate.title.trim()) continue;
+      if ((candidate.type === "journal" && candidate.id !== JOURNAL_FIELD_ID) ||
+          (candidate.id === JOURNAL_FIELD_ID && candidate.type !== "journal")) continue;
       const field = {
         id: candidate.id,
         type: candidate.type,
@@ -291,11 +449,20 @@ const DEVICE_PIN_VERSION = 2;
         field.labels = candidate.labels.map((label) => String(label).trim().slice(0, 48));
       } else if (field.type === "text") {
         field.size = candidate.size === "big" ? "big" : "small";
+      } else if (field.type === "journal") {
+        field.title = JOURNAL_FIELD_TITLE;
+        field.deletedFromForm = false;
       }
       ids.add(field.id);
       normalized.push(field);
     }
     if (normalized.length !== input.length) throw new Error("The encrypted field schema is invalid; no schema was changed.");
+    if (!normalized.some((field) => field.type === "journal")) {
+      const journal = { id: JOURNAL_FIELD_ID, type: "journal", title: JOURNAL_FIELD_TITLE, deletedFromForm: false };
+      const moodIndex = normalized.findIndex((field) => field.type === "mood");
+      if (moodIndex >= 0) normalized.splice(moodIndex + 1, 0, journal);
+      else normalized.unshift(journal);
+    }
     return normalized;
   }
 
@@ -319,6 +486,9 @@ const DEVICE_PIN_VERSION = 2;
         record[id] = value;
       } else if (field.type === "text" && typeof value === "string") {
         record[id] = value.slice(0, 4000);
+      } else if (field.type === "journal" && typeof value === "string") {
+        const journal = sanitizeJournalHtml(value);
+        if (journalHasContent(journal)) record[id] = journal;
       }
     }
     return record;
@@ -970,7 +1140,7 @@ const DEVICE_PIN_VERSION = 2;
 
   function renderDailyFields(saved = {}) {
     elements.dailyFields.replaceChildren();
-    for (const field of schema.filter((candidate) => !candidate.deletedFromForm && candidate.type !== "mood")) {
+    for (const field of activeDetailFields()) {
       const label = document.createElement("label");
       label.className = `field${field.type === "text" ? " field-wide" : ""}`;
       const caption = document.createElement("span");
@@ -1050,6 +1220,78 @@ const DEVICE_PIN_VERSION = 2;
     }
   }
 
+  function setJournalEmptyState() {
+    const empty = !journalHasContent(elements.journalEditor.innerHTML);
+    elements.journalEditor.dataset.empty = String(empty);
+  }
+
+  function journalSelectionInEditor() {
+    const selection = window.getSelection?.();
+    if (!selection || !selection.rangeCount) return false;
+    const node = selection.anchorNode;
+    return node === elements.journalEditor || elements.journalEditor.contains(node);
+  }
+
+  function updateJournalToolbarState() {
+    const inEditor = journalSelectionInEditor();
+    for (const [command, button] of [["bold", elements.journalBoldButton], ["italic", elements.journalItalicButton]]) {
+      let active = false;
+      if (inEditor && typeof document.queryCommandState === "function") {
+        try { active = document.queryCommandState(command) === true; } catch { active = false; }
+      }
+      button.setAttribute("aria-pressed", String(active));
+    }
+  }
+
+  function applyJournalFormat(command) {
+    elements.journalEditor.focus();
+    try { document.execCommand("styleWithCSS", false, false); } catch { /* older browsers */ }
+    try { document.execCommand(command, false, null); } catch { /* older browsers */ }
+    setJournalEmptyState();
+    updateJournalToolbarState();
+  }
+
+  function insertJournalPlainText(text) {
+    const selection = window.getSelection?.();
+    if (!selection || !selection.rangeCount) return;
+    const range = selection.getRangeAt(0);
+    if (!elements.journalEditor.contains(range.commonAncestorContainer)) return;
+    range.deleteContents();
+    if (!text) return;
+    const fragment = document.createDocumentFragment();
+    text.replace(/\r\n?/g, "\n").split("\n").forEach((line, index) => {
+      if (index > 0) fragment.append(document.createElement("br"));
+      if (line) fragment.append(document.createTextNode(line));
+    });
+    const last = fragment.lastChild;
+    range.insertNode(fragment);
+    if (last) {
+      const after = document.createRange();
+      after.setStartAfter(last);
+      after.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(after);
+    }
+  }
+
+  function renderJournalField(saved = {}) {
+    const field = journalField();
+    elements.journalCard.hidden = !field || field.deletedFromForm;
+    if (!field || field.deletedFromForm) {
+      elements.journalEditor.innerHTML = "";
+      elements.journalEditor.dataset.empty = "true";
+      return;
+    }
+    elements.journalLabel.textContent = field.title;
+    const value = typeof saved[field.id] === "string" ? saved[field.id] : "";
+    elements.journalEditor.innerHTML = sanitizeJournalHtml(value);
+    elements.journalEditor.classList.remove("is-expanded");
+    elements.journalResizeButton.setAttribute("aria-expanded", "false");
+    elements.journalResizeButton.textContent = "Expand";
+    setJournalEmptyState();
+    updateJournalToolbarState();
+  }
+
   function populateForm(date) {
     const key = localDateKey(date);
     const saved = entries[key];
@@ -1061,7 +1303,8 @@ const DEVICE_PIN_VERSION = 2;
     elements.entryForm.reset();
     elements.entryDate.value = key;
     renderDailyFields(saved || {});
-    elements.detailsCard.open = Boolean(saved && Object.keys(saved).some((keyName) => keyName !== "updatedAt" && keyName !== "mood"));
+    renderJournalField(saved || {});
+    elements.detailsCard.open = activeDetailFields().length > 0;
     renderMoodOptions();
   }
 
@@ -1409,7 +1652,7 @@ const DEVICE_PIN_VERSION = 2;
   function fieldValue(record, field) {
     if (!record || record[field.id] === undefined || record[field.id] === "") return null;
     if (field.type === "yesno") return record[field.id] === "yes" ? 1 : record[field.id] === "no" ? 0 : null;
-    if (field.type === "text") return null;
+    if (field.type === "text" || field.type === "journal") return null;
     const value = Number(record[field.id]);
     return Number.isFinite(value) ? value : null;
   }
@@ -1456,7 +1699,7 @@ const DEVICE_PIN_VERSION = 2;
   function drawChart(points, selectedFields) {
     const svg = elements.analysisChart;
     svg.replaceChildren();
-    const chartFields = selectedFields.filter((field) => field.type !== "text");
+    const chartFields = selectedFields.filter((field) => field.type !== "text" && field.type !== "journal");
     const populated = chartFields.some((field) => points.some((point) => averageFieldValue(point.records, field.id) !== null));
     if (!populated) {
       const empty = document.createElement("div");
@@ -1539,6 +1782,7 @@ const DEVICE_PIN_VERSION = 2;
       return `${numeric}${label ? ` · ${label}` : ""}${field.id === "sleep" ? " hours" : ""}`;
     }
     if (field.type === "yesno") return value === "yes" ? "Yes" : "No";
+    if (field.type === "journal") return journalPlainText(value);
     return String(value);
   }
 
@@ -1593,7 +1837,7 @@ const DEVICE_PIN_VERSION = 2;
     elements.chartEntryCount.textContent = `${periodRecords.length} ${periodRecords.length === 1 ? "entry" : "entries"}`;
     elements.chartLegend.replaceChildren();
     for (const field of selectedFields) {
-      if (field.type === "text") continue;
+      if (field.type === "text" || field.type === "journal") continue;
       const item = document.createElement("span");
       item.className = "chart-legend-item";
       item.style.setProperty("--metric-color", fieldChartColor(field));
@@ -1631,7 +1875,7 @@ const DEVICE_PIN_VERSION = 2;
   }
 
   function fieldTypeLabel(type) {
-    return { mood: "Moods 1–9", scale: "Scale 0–9", yesno: "Yes/No", text: "Text" }[type] || type;
+    return { mood: "Moods 1–9", scale: "Scale 0–9", yesno: "Yes/No", text: "Text", journal: "Journal" }[type] || type;
   }
 
   function renderFieldManager() {
@@ -1649,7 +1893,7 @@ const DEVICE_PIN_VERSION = 2;
       title.textContent = field.title;
       const badge = document.createElement("span");
       badge.className = "field-type-badge";
-      badge.textContent = `${fieldTypeLabel(field.type)}${field.type === "mood" ? " · Required" : ""}`;
+      badge.textContent = `${fieldTypeLabel(field.type)}${isRequiredField(field) ? " · Required" : ""}`;
       titleWrap.append(title, badge);
       const actions = document.createElement("div");
       actions.className = "field-manager-actions";
@@ -1667,13 +1911,16 @@ const DEVICE_PIN_VERSION = 2;
       down.setAttribute("aria-label", `Move ${field.title} down`);
       down.disabled = index === activeFields.length - 1;
       down.addEventListener("click", () => void moveField(field.id, 1));
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "button button-secondary manager-action-button";
-      edit.textContent = "Edit";
-      edit.addEventListener("click", () => openFieldEditor(field));
-      actions.append(up, down, edit);
-      if (field.type !== "mood") {
+      actions.append(up, down);
+      if (field.type !== "journal") {
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "button button-secondary manager-action-button";
+        edit.textContent = "Edit";
+        edit.addEventListener("click", () => openFieldEditor(field));
+        actions.append(edit);
+      }
+      if (!isRequiredField(field)) {
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "button button-outline manager-action-button";
@@ -1759,6 +2006,11 @@ const DEVICE_PIN_VERSION = 2;
   async function restoreField(fieldId) {
     const field = schema.find((candidate) => candidate.id === fieldId);
     if (!field?.deletedFromForm) return;
+    if (field.type === "journal") {
+      elements.fieldManagerStatus.textContent = "The Journal field is required and cannot be removed.";
+      elements.fieldManagerStatus.dataset.error = "true";
+      return;
+    }
     const anotherMoodIsActive = schema.some((candidate) =>
       candidate.id !== field.id && candidate.type === "mood" && !candidate.deletedFromForm
     );
@@ -1773,8 +2025,10 @@ const DEVICE_PIN_VERSION = 2;
   }
 
   function openFieldDeleteDialog(field) {
-    if (field.type === "mood") {
-      elements.fieldManagerStatus.textContent = "The mood field is required and cannot be removed.";
+    if (isRequiredField(field)) {
+      elements.fieldManagerStatus.textContent = field.type === "journal"
+        ? "The Journal field is required and cannot be removed."
+        : "The mood field is required and cannot be removed.";
       elements.fieldManagerStatus.dataset.error = "true";
       return;
     }
@@ -2025,6 +2279,13 @@ const DEVICE_PIN_VERSION = 2;
     elements.shiftEntryStatus.hidden = true;
     elements.confirmShiftStatus.textContent = "";
     elements.dailyFields.replaceChildren();
+    elements.journalEditor.innerHTML = "";
+    elements.journalEditor.classList.remove("is-expanded");
+    elements.journalEditor.dataset.empty = "true";
+    elements.journalResizeButton.setAttribute("aria-expanded", "false");
+    elements.journalResizeButton.textContent = "Expand";
+    elements.journalBoldButton.setAttribute("aria-pressed", "false");
+    elements.journalItalicButton.setAttribute("aria-pressed", "false");
     elements.moodOptions.replaceChildren();
     elements.metricOptions.replaceChildren();
     elements.moodLegend.replaceChildren();
@@ -2044,6 +2305,7 @@ const DEVICE_PIN_VERSION = 2;
     elements.fieldType.disabled = false;
     elements.fieldTypeOptions.replaceChildren();
     document.querySelector("#mood-label").textContent = "Mood";
+    elements.journalLabel.textContent = JOURNAL_FIELD_TITLE;
     elements.chartHeading.textContent = "";
     elements.entryCount.textContent = "0 days";
     elements.recentLabel.textContent = "";
@@ -2558,6 +2820,40 @@ const DEVICE_PIN_VERSION = 2;
       populateForm(dayForEntry());
       openView("log");
     });
+    elements.journalEditor.addEventListener("input", () => {
+      setJournalEmptyState();
+      updateJournalToolbarState();
+    });
+    elements.journalEditor.addEventListener("focus", updateJournalToolbarState);
+    elements.journalEditor.addEventListener("keyup", updateJournalToolbarState);
+    elements.journalEditor.addEventListener("mouseup", updateJournalToolbarState);
+    elements.journalEditor.addEventListener("keydown", (event) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      const command = key === "b" ? "bold" : key === "i" ? "italic" : "";
+      if (!command) return;
+      event.preventDefault();
+      applyJournalFormat(command);
+    });
+    elements.journalEditor.addEventListener("paste", (event) => {
+      const text = event.clipboardData?.getData("text/plain");
+      if (typeof text !== "string") return;
+      event.preventDefault();
+      insertJournalPlainText(text);
+      setJournalEmptyState();
+      updateJournalToolbarState();
+    });
+    for (const [command, button] of [["bold", elements.journalBoldButton], ["italic", elements.journalItalicButton]]) {
+      button.addEventListener("mousedown", (event) => event.preventDefault());
+      button.addEventListener("click", () => applyJournalFormat(command));
+    }
+    elements.journalResizeButton.addEventListener("click", () => {
+      const expanded = elements.journalResizeButton.getAttribute("aria-expanded") !== "true";
+      elements.journalResizeButton.setAttribute("aria-expanded", String(expanded));
+      elements.journalResizeButton.textContent = expanded ? "Reduce" : "Expand";
+      elements.journalEditor.classList.toggle("is-expanded", expanded);
+    });
+    document.addEventListener("selectionchange", updateJournalToolbarState);
     elements.entryForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       const activeMood = moodField();
@@ -2570,6 +2866,11 @@ const DEVICE_PIN_VERSION = 2;
       const record = { updatedAt: new Date().toISOString() };
       if (activeMood && !activeMood.deletedFromForm && Number.isInteger(selectedGrade)) record[activeMood.id] = selectedGrade;
       for (const field of schema.filter((candidate) => !candidate.deletedFromForm && candidate.type !== "mood")) {
+        if (field.type === "journal") {
+          const journal = sanitizeJournalHtml(elements.journalEditor.innerHTML);
+          if (journalHasContent(journal)) record[field.id] = journal;
+          continue;
+        }
         const value = formData.get(field.id);
         if (field.type === "scale" && value !== null && value !== "") record[field.id] = Number(value);
         else if (field.type === "yesno" && ["yes", "no"].includes(value)) record[field.id] = String(value);
@@ -2723,10 +3024,12 @@ const DEVICE_PIN_VERSION = 2;
     elements.confirmFieldDeleteButton.addEventListener("click", async () => {
       const field = schema.find((candidate) => candidate.id === pendingFieldDeleteId);
       if (!field) return;
-      if (field.type === "mood") {
+      if (isRequiredField(field)) {
         elements.confirmFieldDeleteDialog.close();
         pendingFieldDeleteId = null;
-        elements.fieldManagerStatus.textContent = "The mood field is required and cannot be removed.";
+        elements.fieldManagerStatus.textContent = field.type === "journal"
+          ? "The Journal field is required and cannot be removed."
+          : "The mood field is required and cannot be removed.";
         elements.fieldManagerStatus.dataset.error = "true";
         return;
       }

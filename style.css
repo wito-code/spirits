@@ -583,3 +583,113 @@ h1, h2, h3, .today-number, .period-control strong, .analysis-record-group h3,
   .access-brand { gap: 9px; font-size: 25px; }
   .access-brand .brand-seal { width: 40px; height: 40px; }
 }
+
+/* Journal writing field */
+.journal-card { padding: 25px; }
+.journal-heading { margin-bottom: 13px; }
+.journal-toolbar { display: flex; align-items: center; gap: 7px; margin-bottom: 12px; }
+.journal-format-button {
+  width: 36px;
+  height: 36px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, color .16s ease;
+}
+.journal-format-button:hover { border-color: var(--muted); background: #E7E0D4; }
+.journal-format-button[aria-pressed="true"] { border-color: var(--green); background: var(--green); color: #fffdf6; }
+.journal-format-button strong { font: 700 15px/1 "EB Garamond", Georgia, serif; }
+.journal-format-button em { font: italic 400 16px/1 Georgia, serif; }
+.journal-toolbar-hint { margin-left: 3px; color: var(--muted); font-size: 12px; }
+.journal-page {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: #FBF8F1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .72), 0 2px 8px rgba(42, 38, 34, .045);
+}
+.journal-page::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: 38px;
+  width: 1px;
+  background: rgba(138, 81, 72, .24);
+  pointer-events: none;
+}
+.journal-editor {
+  --journal-line: 32px;
+  --journal-pad-y: 14px;
+  --journal-pad-left: 54px;
+  --journal-pad-right: 20px;
+  --journal-min-lines: 10;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-height: calc(var(--journal-pad-y) * 2 + var(--journal-line) * var(--journal-min-lines));
+  padding: var(--journal-pad-y) var(--journal-pad-right) var(--journal-pad-y) var(--journal-pad-left);
+  border: 0;
+  outline: none;
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--journal-line) - 1px),
+    rgba(152, 132, 102, .26) calc(var(--journal-line) - 1px),
+    rgba(152, 132, 102, .26) var(--journal-line)
+  );
+  background-repeat: no-repeat;
+  background-position: 0 var(--journal-pad-y);
+  background-size: 100% calc(100% - var(--journal-pad-y));
+  color: var(--ink);
+  font: 400 18px/var(--journal-line) "Newsreader", Georgia, serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-synthesis: weight style;
+  caret-color: var(--green);
+  cursor: text;
+}
+.journal-editor:focus { outline: none; }
+.journal-editor.is-expanded { --journal-min-lines: 16; }
+.journal-editor div, .journal-editor p { min-height: var(--journal-line); margin: 0; padding: 0; }
+.journal-editor strong { font-weight: 700; }
+.journal-editor em { font-style: italic; }
+.journal-editor[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  top: var(--journal-pad-y);
+  left: var(--journal-pad-left);
+  right: var(--journal-pad-right);
+  color: var(--soft);
+  font-style: italic;
+  pointer-events: none;
+}
+.journal-page:focus-within { border-color: var(--green); box-shadow: 0 0 0 3px rgba(107, 52, 46, .1), inset 0 1px 0 rgba(255, 255, 255, .72); }
+.journal-actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 11px; }
+.journal-hint { margin: 0; color: var(--muted); font-size: 12px; }
+.journal-resize-button { flex: 0 0 auto; font-size: 13px; }
+.analysis-record > span { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+@media (max-width: 760px) {
+  .journal-card { padding: 19px 16px; }
+  .journal-toolbar-hint { display: none; }
+  .journal-page::before { left: 29px; }
+  .journal-editor {
+    --journal-line: 30px;
+    --journal-pad-y: 12px;
+    --journal-pad-left: 43px;
+    --journal-pad-right: 15px;
+    --journal-min-lines: 9;
+    font-size: 17px;
+  }
+  .journal-editor.is-expanded { --journal-min-lines: 15; }
+}
