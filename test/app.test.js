@@ -23,6 +23,9 @@ function loadApp(mockSupabaseClient = null) {
     dayForEntry,
     normalizeSchema,
     migrateRecord,
+    sanitizeJournalHtml,
+    journalPlainText,
+    journalHasContent,
     sanitizeDailyEntries,
     isDailyRecord,
     nextUpdatedAt,
@@ -177,10 +180,13 @@ test("nextUpdatedAt always advances past the loaded version", () => {
 test("normalizeSchema preserves valid fields, clones defaults, and remaps legacy colors", () => {
   const app = loadApp();
   const defaults = app.normalizeSchema(undefined);
-  assert.equal(defaults.length, 8);
+  assert.equal(defaults.length, 9);
+  assert.deepEqual(toPlain(defaults.slice(0, 2).map((field) => field.id)), ["mood", "journal"]);
+  assert.equal(defaults[1].type, "journal");
+  assert.equal(defaults[1].title, "Journal");
   assert.ok(defaults.every((field) => field.deletedFromForm === false));
   assert.notEqual(defaults, app.normalizeSchema(undefined));
-  assert.deepEqual(toPlain(app.normalizeSchema([])), []);
+  assert.equal(app.normalizeSchema([]).length, 9);
 
   const normalized = app.normalizeSchema([
     {
@@ -194,22 +200,60 @@ test("normalizeSchema preserves valid fields, clones defaults, and remaps legacy
     { id: "note", type: "text", title: "Note", size: "big" },
     { id: "ok", type: "yesno", title: "Okay?" }
   ]);
+  assert.equal(normalized.length, 5);
   assert.equal(normalized[0].title, "Feelings");
   assert.equal(normalized[0].deletedFromForm, true);
   assert.equal(normalized[0].options[0].label, "Low");
   assert.equal(normalized[0].options[0].color, "#6b342e");
   assert.deepEqual(toPlain(normalized[1]), {
+    id: "journal", type: "journal", title: "Journal", deletedFromForm: false
+  });
+  assert.deepEqual(toPlain(normalized[2]), {
     id: "rest", type: "scale", title: "Rest", deletedFromForm: false,
     min: 0, max: 2, labels: ["None", "Some", "Lots"]
   });
-  assert.equal(normalized[2].size, "big");
-  assert.equal(normalized[3].deletedFromForm, false);
+  assert.equal(normalized[3].size, "big");
+  assert.equal(normalized[4].deletedFromForm, false);
+
+  const retiredJournal = app.normalizeSchema([
+    {
+      id: "mood",
+      type: "mood",
+      title: "Mood",
+      options: [{ value: 1, label: "Calm", color: "#6B342E" }]
+    },
+    { id: "journal", type: "journal", title: "  Changed  ", deletedFromForm: true }
+  ]);
+  assert.deepEqual(toPlain(retiredJournal[1]), {
+    id: "journal", type: "journal", title: "Journal", deletedFromForm: false
+  });
 
   assert.throws(() => app.normalizeSchema([{ id: "bad", type: "unknown", title: "Bad" }]), /field schema is invalid/i);
   assert.throws(() => app.normalizeSchema([
     { id: "dup", type: "text", title: "One" },
     { id: "dup", type: "text", title: "Two" }
   ]), /field schema is invalid/i);
+});
+
+test("journal rich text sanitizes formatting and preserves spaces and blank lines", () => {
+  const app = loadApp();
+  assert.equal(app.sanitizeJournalHtml(""), "");
+  assert.equal(
+    app.sanitizeJournalHtml('<div>  First line  </div><div><br></div><div><span style="font-weight: 700">Bold</span> and <span style="font-style: italic">italic</span></div>'),
+    '<div>  First line  </div><div><br></div><div><strong>Bold</strong> and <em>italic</em></div>'
+  );
+  assert.equal(
+    app.sanitizeJournalHtml('a & b <script>alert(1)</script><img src=x onerror=alert(1)><b>ok</b>\n\n  end'),
+    'a &amp; b <strong>ok</strong><br><br>  end'
+  );
+  assert.equal(
+    app.sanitizeJournalHtml('<p>one</p><p>two</p><a href="https://example.test">link</a>'),
+    '<div>one</div><div>two</div>link'
+  );
+  assert.equal(app.journalPlainText('<div>  First line  </div><div><br></div><div><strong>Bold</strong> and <em>italic</em></div>'), "  First line  \n\nBold and italic");
+  assert.equal(app.journalHasContent('<div><br></div>'), false);
+  assert.equal(app.journalHasContent('<div>&nbsp;</div>'), false);
+  assert.equal(app.journalHasContent('<div> keep spaces </div>'), true);
 });
 
 test("migrateRecord maps legacy keys, validates values, and preserves updatedAt", () => {
@@ -237,6 +281,12 @@ test("migrateRecord maps legacy keys, validates values, and preserves updatedAt"
 
   assert.deepEqual(toPlain(app.migrateRecord({ mood: 1.5, chakra: "maybe", comment: 5 })), {});
   assert.equal(app.migrateRecord({ comment: "x".repeat(4100) }).comment.length, 4000);
+
+  const migratedJournal = app.migrateRecord({
+    journal: '<div>  Keep   spaces  </div><div><br></div><div><b>Bold</b> and <i>italic</i></div><script>ignored()</script>'
+  });
+  assert.equal(migratedJournal.journal, '<div>  Keep   spaces  </div><div><br></div><div><strong>Bold</strong> and <em>italic</em></div>');
+  assert.deepEqual(toPlain(app.migrateRecord({ journal: "<div><br></div>" })), {});
 });
 
 test("sanitizeDailyEntries filters the schema sentinel and empty records", () => {
