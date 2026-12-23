@@ -40,7 +40,7 @@ const DEVICE_PIN_VERSION = 2;
   ]);
   const DEFAULT_SCHEMA = [
     {
-      id: "mood", type: "mood", title: "Your mood",
+      id: "mood", type: "mood", title: "Mood",
       options: [
         { value: 1, label: "Hell", color: "#6B342E" },
         { value: 2, label: "Suffering", color: "#995D50" },
@@ -56,7 +56,7 @@ const DEVICE_PIN_VERSION = 2;
     { id: "master", type: "scale", title: "Master presence", min: 1, max: 5, labels: ["A little", "2", "Present", "4", "Very present"] },
     { id: "satsang", type: "scale", title: "Satsang intensity", min: 1, max: 5, labels: ["Very light", "Light", "Medium", "Intense", "Very intense"] },
     { id: "sleep", type: "scale", title: "Hours of sleep", min: 0, max: 9, labels: ["0 hours", "1 hour", "2 hours", "3 hours", "4 hours", "5 hours", "6 hours", "7 hours", "8 hours", "9 hours"] },
-    { id: "comment", type: "text", title: "A note to your future self", size: "small" }
+    { id: "comment", type: "text", title: "A note", size: "small" }
   ].map((field) => ({ ...field, deletedFromForm: false }));
   const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -678,7 +678,7 @@ const DEVICE_PIN_VERSION = 2;
     elements.pinDigits.classList.remove("is-busy");
     elements.pinIntro.textContent = legacy
       ? "Your saved PIN uses the older format. Enter it once to unlock, then choose a new 4-digit PIN for this device."
-      : "Enter your 4-digit device PIN to unlock your journal. A new device or a failed PIN uses your account password or Recovery Key instead.";
+      : "Enter your 4-digit device PIN to open your journal. If the PIN does not work, use your account password or Recovery Key instead.";
     elements.pinSubmit.dataset.idleLabel = legacy ? "Unlock and update PIN" : "Unlock journal";
     elements.pinSubmit.dataset.busyLabel = "Unlocking…";
     clearPinInputs();
@@ -691,8 +691,8 @@ const DEVICE_PIN_VERSION = 2;
   function showPinSetupScreen() {
     const replacingLegacy = isLegacyDevicePin();
     elements.pinSetupIntro.textContent = replacingLegacy
-      ? "Your older PIN was accepted. Choose a new 4-digit PIN to replace it on this device. It is never sent to Supabase."
-      : "Your 4-digit PIN is kept on this device only and is never sent to Supabase. It does not replace your account password or Recovery Key.";
+      ? "Choose a new 4-digit PIN to replace the older PIN on this device. It is stored only on this device and does not replace your account password or Recovery Key."
+      : "Your 4-digit PIN is stored only on this device. It does not replace your account password or Recovery Key.";
     elements.pinSetupSubmit.dataset.idleLabel = "Save PIN and open journal";
     elements.pinSetupSubmit.dataset.busyLabel = "Saving PIN…";
     clearPinDigits(elements.pinCreateDigits);
@@ -1028,7 +1028,7 @@ const DEVICE_PIN_VERSION = 2;
         textarea.name = field.id;
         textarea.maxLength = 4000;
         textarea.rows = field.size === "big" ? 6 : 3;
-        textarea.placeholder = "Anything you’d like to remember…";
+        textarea.placeholder = "Write a note…";
         textarea.value = saved[field.id] || "";
         label.append(textarea);
         if (field.size === "big") {
@@ -1228,8 +1228,8 @@ const DEVICE_PIN_VERSION = 2;
     const key = localDateKey(today);
     const saved = entries[key];
     elements.todayLabel.textContent = formatDate(today, { weekday: "long", month: "long", day: "numeric" }).toUpperCase();
-    elements.logButtonLabel.textContent = saved ? "Update today’s entry" : "Log the day";
-    elements.logButtonDate.textContent = saved ? "You’ve checked in today" : formatDate(today, { month: "long", day: "numeric" });
+    elements.logButtonLabel.textContent = saved ? "Update today’s entry" : "Write today’s entry";
+    elements.logButtonDate.textContent = saved ? "Saved for today" : formatDate(today, { month: "long", day: "numeric" });
     const dailyEntries = Object.entries(entries).filter(([entryDate, record]) => entryDate !== SCHEMA_ENTRY_DATE && isDailyRecord(record));
     const dayCount = dailyEntries.length;
     elements.entryCount.innerHTML = `${dayCount}<span> ${dayCount === 1 ? "day" : "days"}</span>`;
@@ -1240,10 +1240,10 @@ const DEVICE_PIN_VERSION = 2;
       const dot = document.createElement("span");
       dot.className = "recent-dot";
       dot.style.backgroundColor = mood?.color || "#9D9488";
-      dot.title = `${formatDate(parseDateKey(date))} · ${mood?.label || "Check-in"}`;
+      dot.title = `${formatDate(parseDateKey(date))} · ${mood?.label || "Entry"}`;
       elements.recentMoods.append(dot);
     }
-    elements.recentLabel.textContent = recent.length ? `${recent.length === 1 ? "Your latest check-in" : `${recent.length} recent check-ins`} · ${recent[0][0] === key ? "including today" : formatDate(parseDateKey(recent[0][0]), { month: "short", day: "numeric" })}` : "Your first check-in is waiting.";
+    elements.recentLabel.textContent = recent.length ? `${recent.length === 1 ? "Latest entry" : `${recent.length} recent entries`} · ${recent[0][0] === key ? "including today" : formatDate(parseDateKey(recent[0][0]), { month: "short", day: "numeric" })}` : "No entries saved yet.";
   }
 
   function renderLegend() {
@@ -1266,7 +1266,7 @@ const DEVICE_PIN_VERSION = 2;
       : String(calendarAnchor.getFullYear());
     elements.calendarHeading.textContent = calendarMode === "month"
       ? formatDate(calendarAnchor, { month: "long", year: "numeric" })
-      : `Your ${calendarAnchor.getFullYear()} at a glance`;
+      : `Entries in ${calendarAnchor.getFullYear()}`;
     const matching = dailyEntries.filter(([date]) => calendarMode === "month"
       ? date.startsWith(`${calendarAnchor.getFullYear()}-${String(calendarAnchor.getMonth() + 1).padStart(2, "0")}`)
       : date.startsWith(`${calendarAnchor.getFullYear()}-`));
@@ -1274,7 +1274,7 @@ const DEVICE_PIN_VERSION = 2;
     const periodRecords = matching.map(([, record]) => record);
     const avgMood = averageFieldValue(periodRecords, "mood");
     const avgSleep = averageFieldValue(periodRecords, "sleep");
-    elements.dataSummary.innerHTML = `<span class="summary-chip"><strong>${matching.length}</strong> ${matching.length === 1 ? "day logged" : "days logged"}</span><span class="summary-chip"><strong>${avgMood === null ? "—" : avgMood.toFixed(1)}</strong> average mood</span><span class="summary-chip"><strong>${avgSleep === null ? "—" : `${avgSleep.toFixed(1)}h`}</strong> average sleep</span>`;
+    elements.dataSummary.innerHTML = `<span class="summary-chip"><strong>${matching.length}</strong> ${matching.length === 1 ? "day saved" : "days saved"}</span><span class="summary-chip"><strong>${avgMood === null ? "—" : avgMood.toFixed(1)}</strong> average mood</span><span class="summary-chip"><strong>${avgSleep === null ? "—" : `${avgSleep.toFixed(1)}h`}</strong> average sleep</span>`;
     renderCalendar();
     renderLegend();
   }
@@ -1288,14 +1288,14 @@ const DEVICE_PIN_VERSION = 2;
     if (!isDailyRecord(entry)) entry = null;
     const mood = entry ? moodForValue(entry.mood) : null;
     day.setAttribute("aria-label", entry
-      ? `${formatDate(date)}, ${mood?.label || "Check-in"}${compact ? "" : entry.mood === undefined ? "" : `, mood ${entry.mood}`}`
+      ? `${formatDate(date)}, ${mood?.label || "Entry"}${compact ? "" : entry.mood === undefined ? "" : `, mood ${entry.mood}`}`
       : `${formatDate(date)}, no entry`);
     if (!compact) day.textContent = String(date.getDate());
     if (entry) {
       day.classList.add("logged");
       day.style.setProperty("--day-color", mood?.color || "#9D9488");
       day.style.setProperty("--day-text", "#fff");
-      day.title = `${formatDate(date)} · ${mood?.label || "Check-in"}`;
+      day.title = `${formatDate(date)} · ${mood?.label || "Entry"}`;
     }
     if (key === localDateKey(dayForEntry())) day.classList.add("today");
     day.addEventListener("click", () => {
@@ -1607,7 +1607,7 @@ const DEVICE_PIN_VERSION = 2;
     const moodAverage = averageFieldValue(periodRecords, "mood");
     const sleepAverage = averageFieldValue(periodRecords, "sleep");
     const stats = [
-      [String(periodRecords.length), periodRecords.length === 1 ? "day logged" : "days logged"],
+      [String(periodRecords.length), periodRecords.length === 1 ? "day saved" : "days saved"],
       [moodAverage === null ? "—" : moodAverage.toFixed(1), "average mood"],
       [sleepAverage === null ? "—" : `${sleepAverage.toFixed(1)}h`, "average sleep"]
     ];
@@ -1779,7 +1779,7 @@ const DEVICE_PIN_VERSION = 2;
       return;
     }
     pendingFieldDeleteId = field.id;
-    elements.confirmFieldDeleteMessage.textContent = `“${field.title}” will be removed from future daily logs while its recorded data remains available in Detailed Analysis. You can restore it from this list later.`;
+    elements.confirmFieldDeleteMessage.textContent = `“${field.title}” will be removed from future entries. Its saved data remains in your analysis, and you can restore the field from this list later.`;
     elements.confirmFieldDeleteDialog.showModal();
   }
 
@@ -2043,7 +2043,7 @@ const DEVICE_PIN_VERSION = 2;
     elements.fieldEditor.hidden = true;
     elements.fieldType.disabled = false;
     elements.fieldTypeOptions.replaceChildren();
-    document.querySelector("#mood-label").textContent = "Your mood";
+    document.querySelector("#mood-label").textContent = "Mood";
     elements.chartHeading.textContent = "";
     elements.entryCount.textContent = "0 days";
     elements.recentLabel.textContent = "";
@@ -2092,7 +2092,7 @@ const DEVICE_PIN_VERSION = 2;
     }
     elements.confirmDeleteDialog.close();
     pendingDelete = null;
-    setStatus("The selected data was permanently removed.");
+    setStatus("The selected value was permanently deleted.");
   }
 
   function showAccessScreen(screen) {
@@ -2331,7 +2331,7 @@ const DEVICE_PIN_VERSION = 2;
     elements.authSubmit.textContent = signingUp ? "Create account" : "Log in";
     elements.authPassword.autocomplete = signingUp ? "new-password" : "current-password";
     elements.authPassword.minLength = signingUp ? 8 : 1;
-    elements.authSwitchCopy.textContent = signingUp ? "Already have an account?" : "New to Spirits?";
+    elements.authSwitchCopy.textContent = signingUp ? "Already have an account?" : "New to Journal?";
     elements.authSwitch.textContent = signingUp ? "Log in" : "Create an account";
   }
 
@@ -2371,7 +2371,7 @@ const DEVICE_PIN_VERSION = 2;
   async function handleRecoverySetup(event) {
     event.preventDefault();
     if (!elements.recoveryAcknowledgement.checked) {
-      setAccessStatus(elements.recoverySetupStatus, "Confirm that you saved your Recovery Key somewhere safe.", true);
+      setAccessStatus(elements.recoverySetupStatus, "Tick the box to confirm you saved your Recovery Key somewhere safe.", true);
       return;
     }
     try {
@@ -2390,7 +2390,7 @@ const DEVICE_PIN_VERSION = 2;
     elements.recoveryWarning.hidden = needsSetup;
     elements.recoveryKeyField.hidden = needsSetup;
     elements.recoveryKeyInput.required = !needsSetup;
-    elements.recoverySubmit.textContent = needsSetup ? "Set password and continue" : "Update and unlock";
+    elements.recoverySubmit.textContent = needsSetup ? "Set password and continue" : "Update password and open";
   }
 
   async function startRecovery(user) {
@@ -2439,7 +2439,7 @@ const DEVICE_PIN_VERSION = 2;
         currentUser = data.user;
         const profile = await readProfile(currentUser.id);
         if (hasAnyEncryptionKeys(profile)) {
-          throw new Error("Encryption settings already exist. Reload Spirits and sign in with your new password.");
+          throw new Error("Encryption settings already exist. Reload Journal and sign in with your new password.");
         }
         await beginFirstTimeSetup(newPassword, profile);
         recoveryActive = false;
@@ -2775,7 +2775,7 @@ const DEVICE_PIN_VERSION = 2;
       setAccessStatus(elements.authStatus, `The Supabase client could not start: ${supabaseClientError}`, true);
     } else if (!supabaseClient) {
       showAccessScreen(elements.authScreen);
-      setAccessStatus(elements.authStatus, "The Supabase library could not be loaded. Check your connection and reload Spirits.", true);
+      setAccessStatus(elements.authStatus, "The Supabase library could not be loaded. Check your connection and reload Journal.", true);
     } else {
       try {
         supabaseClient.auth.onAuthStateChange(handleAuthStateChange);

@@ -44,11 +44,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   outline-offset: 3px;
 }
 .app-shell { width: min(1120px, calc(100% - 64px)); margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
-.topbar { height: 82px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(57, 70, 56, .09); }
-.brand { display: inline-flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; cursor: pointer; font: 800 21px/1 "Manrope", sans-serif; letter-spacing: -.9px; }
-.brand-mark { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; background: var(--green); color: #fffaf0; font: 700 22px/1 Georgia, serif; transform: rotate(-7deg); }
+.topbar { height: 82px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; border-bottom: 1px solid rgba(57, 70, 56, .09); }
+.brand { grid-column: 2; justify-self: center; display: inline-flex; align-items: center; gap: 11px; padding: 0; border: 0; background: none; cursor: pointer; }
+.brand-seal { width: 40px; height: 40px; flex: 0 0 auto; display: block; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(42, 38, 34, .16)); }
+.brand-name { line-height: 1; }
 .brand-period { color: #c59c48; }
-.topbar-actions { display: flex; align-items: center; gap: 16px; }
+.topbar-actions { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 16px; }
 .privacy-note { color: #747d72; display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .privacy-dot { width: 7px; height: 7px; background: #8da480; border-radius: 50%; box-shadow: 0 0 0 3px #e8eee1; }
 .icon-button { min-width: 38px; min-height: 38px; display: inline-grid; place-items: center; border: 1px solid var(--line); background: var(--white); color: #586558; border-radius: 12px; cursor: pointer; transition: background .16s, border-color .16s, transform .16s; }
@@ -246,7 +247,8 @@ h1, h2, .brand, .today-number { font-family: "Manrope", "Segoe UI", sans-serif; 
 .site-footer > span:first-child { color: #75816f; font: 800 11px "Manrope", sans-serif; letter-spacing: -.3px; }
 .access-screen { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; overflow-y: auto; padding: max(24px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom)); background: var(--paper); }
 .access-card { width: min(100%, 420px); padding: 28px; border: 1px solid #e8e8de; border-radius: 22px; background: var(--white); box-shadow: var(--shadow); }
-.access-brand { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 36px; color: var(--ink); font: 800 21px/1 "Manrope", sans-serif; letter-spacing: -.9px; text-decoration: none; }
+.access-brand { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 0 auto 34px; color: var(--ink); text-decoration: none; }
+.access-brand .brand-seal { width: 48px; height: 48px; }
 .access-card h1 { margin: 12px 0 9px; font-size: clamp(36px, 9vw, 48px); line-height: 1.05; letter-spacing: -2px; }
 .access-card h1 em { color: var(--green); font-family: Georgia, serif; font-weight: 400; }
 .access-intro { margin: 0 0 22px; color: #757d73; font-size: 13px; line-height: 1.65; }
@@ -342,8 +344,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .app-shell { width: min(1040px, calc(100% - 64px)); }
 .topbar { border-color: var(--line); }
-.brand, .access-brand { gap: 11px; font: 500 24px/1 "EB Garamond", Georgia, serif; letter-spacing: 0; }
-.brand-mark { width: 29px; height: 29px; border-radius: 50%; background: var(--green); color: var(--paper); font: 500 22px/1 "EB Garamond", Georgia, serif; transform: none; }
+.brand, .access-brand { gap: 12px; font: 500 27px/1 "EB Garamond", Georgia, serif; letter-spacing: .015em; }
+.access-brand { font-size: 30px; }
 .brand-period { color: var(--gold); }
 .privacy-note { color: var(--muted); font-size: 13px; }
 .privacy-dot { background: #7D8063; box-shadow: 0 0 0 3px #E5E3D5; }
@@ -437,7 +439,7 @@ h1, h2, h3, .today-number, .period-control strong, .analysis-record-group h3,
 .field-editor { border-color: var(--line); border-radius: 3px; background: var(--paper); }
 .confirm-message { color: var(--muted); }
 .site-footer { border-color: var(--line); color: var(--muted); font-size: 12px; }
-.site-footer > span:first-child { color: var(--ink); font-size: 16px; font-weight: 500; letter-spacing: 0; }
+.site-footer > span:first-child { color: var(--ink); font-size: 18px; font-weight: 500; letter-spacing: 0; }
 .access-screen { background: var(--paper); }
 .access-screen.loading-screen { background: #2E2926; }
 .loading-content { display: grid; justify-items: center; gap: 22px; text-align: center; }
@@ -565,4 +567,19 @@ h1, h2, h3, .today-number, .period-control strong, .analysis-record-group h3,
 @media (max-width: 390px) {
   .pin-digits { gap: 9px; width: min(100%, 252px); }
   .pin-digit { height: 56px; border-radius: 12px; font-size: 26px; }
+}
+
+@media (max-width: 760px) {
+  .topbar-actions { gap: 10px; }
+  .privacy-note { display: none; }
+  .brand, .access-brand { gap: 9px; font-size: 23px; }
+  .brand-seal { width: 34px; height: 34px; }
+  .access-brand { font-size: 27px; margin-bottom: 28px; }
+  .access-brand .brand-seal { width: 44px; height: 44px; }
+}
+@media (max-width: 390px) {
+  .brand { gap: 7px; font-size: 21px; }
+  .brand-seal { width: 30px; height: 30px; }
+  .access-brand { gap: 9px; font-size: 25px; }
+  .access-brand .brand-seal { width: 40px; height: 40px; }
 }

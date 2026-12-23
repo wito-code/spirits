@@ -1,12 +1,12 @@
 {
-  "name": "Spirits — Daily Mood Journal",
-  "short_name": "Spirits",
-  "description": "A quiet space to notice how each day feels.",
+  "name": "Journal",
+  "short_name": "Journal",
+  "description": "A private daily journal for your entries.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#2E2926",
-  "theme_color": "#F5F1E8",
+  "theme_color": "#2E2926",
   "icons": [
     {
       "src": "icon-192.png",

@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#F5F1E8">
-    <meta name="description" content="A quiet space to notice how each day feels.">
+    <meta name="theme-color" content="#2E2926">
+    <meta name="description" content="A private daily journal for your entries.">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="Spirits">
+    <meta name="apple-mobile-web-app-title" content="Journal">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <title>Spirits — your daily mood journal</title>
+    <title>Journal</title>
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="favicon.ico" sizes="any">
     <link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
@@ -38,37 +38,37 @@
     <link rel="stylesheet" href="style.css">
   </head>
   <body>
-    <section class="access-screen loading-screen" id="loading-screen" aria-label="Opening Spirits">
+    <section class="access-screen loading-screen" id="loading-screen" aria-label="Opening Journal">
       <div class="loading-content" role="status" aria-live="polite">
         <img class="loading-seal" src="icon-192.png" width="112" height="112" alt="">
-        <p class="loading-label">Opening your journal…</p>
+        <p class="loading-label">Opening Journal…</p>
       </div>
     </section>
 
     <section class="access-screen" id="auth-screen" aria-labelledby="access-title" hidden>
       <div class="access-card">
-        <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
-        <p class="eyebrow">A PRIVATE PLACE TO CHECK IN</p>
+        <a class="access-brand" href="./" aria-label="Journal"><img class="brand-seal" src="icon-192.png" width="46" height="46" alt=""><span class="brand-name">Journal</span></a>
+        <p class="eyebrow">PRIVATE JOURNAL</p>
         <h1 id="access-title">Welcome <em>back.</em></h1>
-        <p class="access-intro">Sign in to keep your journal safely synced across your devices.</p>
+        <p class="access-intro">Sign in to open your journal and keep your entries synced across your devices.</p>
         <form id="auth-form" class="access-form">
           <label class="field"><span>Email</span><input id="auth-email" name="email" type="email" autocomplete="email" required></label>
           <label class="field"><span>Password</span><input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="8" required></label>
           <button class="button button-primary access-submit" id="auth-submit" type="submit">Log in</button>
         </form>
-        <p class="access-switch"><span id="auth-switch-copy">New to Spirits?</span> <button class="text-button" id="auth-switch" type="button">Create an account</button></p>
+        <p class="access-switch"><span id="auth-switch-copy">New to Journal?</span> <button class="text-button" id="auth-switch" type="button">Create an account</button></p>
         <button class="text-button" id="forgot-password" type="button">Forgot password?</button>
-        <button class="button button-secondary install-access-button install-action" id="install-access-button" type="button" hidden>Install Spirits on this phone</button>
+        <button class="button button-secondary install-access-button install-action" id="install-access-button" type="button" hidden>Install Journal</button>
         <p class="access-status" id="auth-status" role="status" aria-live="polite"></p>
       </div>
     </section>
 
     <section class="access-screen" id="unlock-screen" aria-labelledby="unlock-title" hidden>
       <div class="access-card">
-        <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
-        <p class="eyebrow">YOUR JOURNAL IS LOCKED</p>
-        <h1 id="unlock-title">A moment <em>for you.</em></h1>
-        <p class="access-intro">Use your account password to unlock your encrypted journal on this device.</p>
+        <a class="access-brand" href="./" aria-label="Journal"><img class="brand-seal" src="icon-192.png" width="46" height="46" alt=""><span class="brand-name">Journal</span></a>
+        <p class="eyebrow">JOURNAL LOCKED</p>
+        <h1 id="unlock-title">Unlock your <em>journal.</em></h1>
+        <p class="access-intro">Enter your account password to unlock your journal on this device.</p>
         <form id="unlock-form" class="access-form">
           <label class="field"><span>Account password</span><input id="unlock-password" type="password" autocomplete="current-password" required></label>
           <button class="button button-primary access-submit" type="submit">Unlock journal</button>
@@ -80,10 +80,10 @@
 
     <section class="access-screen" id="pin-screen" aria-labelledby="pin-title" hidden>
       <div class="access-card">
-        <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
-        <p class="eyebrow">YOUR JOURNAL IS LOCKED</p>
+        <a class="access-brand" href="./" aria-label="Journal"><img class="brand-seal" src="icon-192.png" width="46" height="46" alt=""><span class="brand-name">Journal</span></a>
+        <p class="eyebrow">JOURNAL LOCKED</p>
         <h1 id="pin-title">Welcome <em>back.</em></h1>
-        <p class="access-intro" id="pin-intro">Enter your 4-digit device PIN to unlock your journal. A new device or a failed PIN uses your account password or Recovery Key instead.</p>
+        <p class="access-intro" id="pin-intro">Enter your 4-digit device PIN to open your journal. If the PIN does not work, use your account password or Recovery Key instead.</p>
         <form id="pin-form" class="access-form pin-form">
           <div class="pin-field" id="pin-legacy-field" hidden>
             <label class="field"><span>Current device PIN</span><input id="pin-legacy-input" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required></label>
@@ -107,10 +107,10 @@
 
     <section class="access-screen" id="pin-setup-screen" aria-labelledby="pin-setup-title" hidden>
       <div class="access-card">
-        <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
-        <p class="eyebrow">TRUST THIS DEVICE</p>
+        <a class="access-brand" href="./" aria-label="Journal"><img class="brand-seal" src="icon-192.png" width="46" height="46" alt=""><span class="brand-name">Journal</span></a>
+        <p class="eyebrow">DEVICE PIN</p>
         <h1 id="pin-setup-title">Set a device <em>PIN.</em></h1>
-        <p class="access-intro" id="pin-setup-intro">Your 4-digit PIN is kept on this device only and is never sent to Supabase. It does not replace your account password or Recovery Key.</p>
+        <p class="access-intro" id="pin-setup-intro">Your 4-digit PIN is stored only on this device. It does not replace your account password or Recovery Key.</p>
         <form id="pin-setup-form" class="access-form pin-form">
           <div class="pin-field">
             <span class="pin-field-label" id="pin-create-label">New 4-digit PIN</span>
@@ -138,17 +138,17 @@
 
     <section class="access-screen" id="recovery-setup-screen" aria-labelledby="recovery-setup-title" hidden>
       <div class="access-card">
-        <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
-        <p class="eyebrow">IMPORTANT — SAVE THIS KEY</p>
-        <h1 id="recovery-setup-title">Your recovery <em>key.</em></h1>
-        <p class="recovery-important"><strong>IMPORTANT READ</strong><br>
-          All information you enter into the spirits app is encrypted - only you can ever access it. The Recovery Key below is the only way to gain access to it if you ever forget your password (or pin). Save it somewhere where it will not be lost (ex. in an email sent to yourself). If you ever lose it, and forget your password (or pin), you will not be able to access your entries, and even the admin will not be able to help.
+        <a class="access-brand" href="./" aria-label="Journal"><img class="brand-seal" src="icon-192.png" width="46" height="46" alt=""><span class="brand-name">Journal</span></a>
+        <p class="eyebrow">RECOVERY KEY</p>
+        <h1 id="recovery-setup-title">Save your recovery <em>key.</em></h1>
+        <p class="recovery-important"><strong>SAVE THIS KEY</strong><br>
+          Your journal entries are encrypted, and only you can read them. If you forget your password or PIN, this Recovery Key is the only way to open your entries again. Store a copy somewhere safe, such as in an email to yourself. If you lose the Recovery Key, your encrypted entries cannot be recovered.
         </p>
         <p class="recovery-key" id="recovery-key-display" aria-label="Recovery Key"></p>
         <button class="button button-secondary recovery-copy" id="copy-recovery-key" type="button">Copy Recovery Key</button>
         <form id="recovery-setup-form" class="access-form">
-          <label class="recovery-acknowledgement"><input id="recovery-acknowledgement" type="checkbox" required><span>I saved my recovery key somewhere safe</span></label>
-          <button class="button button-primary access-submit" type="submit">Continue to my journal</button>
+          <label class="recovery-acknowledgement"><input id="recovery-acknowledgement" type="checkbox" required><span>I have saved my Recovery Key somewhere safe</span></label>
+          <button class="button button-primary access-submit" type="submit">Continue to journal</button>
         </form>
         <p class="access-status" id="recovery-setup-status" role="status" aria-live="polite"></p>
       </div>
@@ -156,15 +156,15 @@
 
     <section class="access-screen" id="recovery-screen" aria-labelledby="recovery-title" hidden>
       <div class="access-card">
-        <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
+        <a class="access-brand" href="./" aria-label="Journal"><img class="brand-seal" src="icon-192.png" width="46" height="46" alt=""><span class="brand-name">Journal</span></a>
         <p class="eyebrow">ACCOUNT RECOVERY</p>
-        <h1 id="recovery-title">Unlock your <em>journal.</em></h1>
+        <h1 id="recovery-title">Recover your <em>journal.</em></h1>
         <p class="access-intro" id="recovery-intro">Use your Recovery Key to unlock your existing entries, then choose a new account password.</p>
-        <p class="recovery-warning" id="recovery-warning">If you lose both your account password and Recovery Key, your old encrypted entries are permanently unrecoverable. Spirits and its administrators cannot restore them.</p>
+        <p class="recovery-warning" id="recovery-warning">If you lose both your account password and Recovery Key, your old encrypted entries cannot be recovered.</p>
         <form id="recovery-form" class="access-form">
           <label class="field"><span>New password</span><input id="recovery-password" type="password" autocomplete="new-password" minlength="8" required></label>
           <label class="field" id="recovery-key-field"><span>Recovery Key</span><input id="recovery-key-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
-          <button class="button button-primary access-submit" id="recovery-submit" type="submit">Update and unlock</button>
+          <button class="button button-primary access-submit" id="recovery-submit" type="submit">Update password and open</button>
         </form>
         <button class="text-button access-link" id="recovery-logout" type="button">Log out</button>
         <p class="access-status" id="recovery-status" role="status" aria-live="polite"></p>
@@ -173,15 +173,15 @@
 
     <div class="app-shell" id="app-root" hidden>
       <header class="topbar">
-        <button class="brand" type="button" data-view="home" aria-label="Spirits home">
-          <span class="brand-mark" aria-hidden="true">s</span>
-          <span>spirits<span class="brand-period">.</span></span>
+        <button class="brand" type="button" data-view="home" aria-label="Journal home">
+          <img class="brand-seal" src="icon-192.png" width="40" height="40" alt="">
+          <span class="brand-name">Journal</span>
         </button>
         <div class="topbar-actions">
-          <span class="privacy-note"><span class="privacy-dot"></span> Just for you</span>
+          <span class="privacy-note"><span class="privacy-dot"></span> Private by default</span>
           <span class="app-status" id="app-status" role="status" aria-live="polite" hidden></span>
           <button class="text-button logout-button" id="logout-button" type="button">Log out</button>
-          <button class="icon-button install-action" id="install-button" type="button" hidden aria-label="Install Spirits" title="Install app">
+          <button class="icon-button install-action" id="install-button" type="button" hidden aria-label="Install Journal" title="Install Journal">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>
           </button>
         </div>
@@ -191,70 +191,70 @@
         <section class="view active" id="home-view" aria-labelledby="home-title">
           <div class="welcome-layout">
             <div class="welcome-copy">
-              <p class="eyebrow" id="today-label">YOUR DAILY CHECK-IN</p>
-              <h1 id="home-title">A moment to<br><span>check in.</span></h1>
-              <p class="welcome-description">No fixing, no judging. Just notice what today felt like.</p>
+              <p class="eyebrow" id="today-label">TODAY</p>
+              <h1 id="home-title">A place<br><span>for each day.</span></h1>
+              <p class="welcome-description">Pick a mood, add any details you want to keep, and save today’s entry. Everything is encrypted on this device.</p>
               <div class="home-actions">
                 <button class="button button-primary button-large" id="log-day-button" type="button">
                   <span class="button-icon" aria-hidden="true">＋</span>
-                  <span><strong id="log-button-label">Log the day</strong><small id="log-button-date"></small></span>
+                  <span><strong id="log-button-label">Write today’s entry</strong><small id="log-button-date"></small></span>
                   <span class="button-arrow" aria-hidden="true">↗</span>
                 </button>
                 <button class="button button-secondary button-large" type="button" data-view="data">
                   <span class="button-icon button-icon-muted" aria-hidden="true">▦</span>
-                  <span><strong>See your data</strong><small>Your days, at a glance</small></span>
+                  <span><strong>See your entries</strong><small>Calendar and charts</small></span>
                   <span class="button-arrow" aria-hidden="true">↗</span>
                 </button>
               </div>
             </div>
-            <aside class="today-card" aria-label="Your recent mood">
+            <aside class="today-card" aria-label="Saved entries">
               <div class="today-card-top">
-                <span class="card-kicker">YOUR JOURNEY</span>
+                <span class="card-kicker">SAVED ENTRIES</span>
                 <span class="sparkle" aria-hidden="true">✳</span>
               </div>
               <p class="today-number" id="entry-count">0<span> days</span></p>
-              <p class="today-caption">Every entry is a little more understanding.</p>
+              <p class="today-caption">The number of days you have saved so far.</p>
               <div class="recent-moods" id="recent-moods" aria-label="Recent moods"></div>
-              <p class="recent-label" id="recent-label">Your first check-in is waiting.</p>
+              <p class="recent-label" id="recent-label">No entries saved yet.</p>
             </aside>
           </div>
-          <div class="home-footnote"><span>✦</span> Small moments add up. Be kind to yourself.</div>
+          <div class="home-footnote"><span>✦</span> Entries are encrypted on this device before they sync.</div>
         </section>
 
         <section class="view" id="log-view" aria-labelledby="log-title" hidden>
           <div class="page-heading">
             <button class="back-link" type="button" data-view="home"><span aria-hidden="true">←</span> Home</button>
-            <p class="eyebrow">DAILY CHECK-IN</p>
-            <h1 id="log-title">How did it <em>feel?</em></h1>
-            <p class="page-intro">Choose the feeling that comes closest. There’s no wrong answer.</p>
+            <p class="eyebrow">DAILY ENTRY</p>
+            <h1 id="log-title">How did today <em>feel?</em></h1>
+            <p class="page-intro">Pick the mood that fits best, then add any details you want to keep.</p>
           </div>
           <form id="entry-form">
             <input id="entry-date" name="date" type="hidden">
             <section class="form-card mood-card" aria-labelledby="mood-label">
               <div class="form-card-heading">
-                <div><p class="card-kicker">01 / THE BIG PICTURE</p><h2 id="mood-label">Your mood</h2></div>
-                <span class="optional-tag required-tag">Pick one</span>
+                <div><p class="card-kicker">01 / MOOD</p><h2 id="mood-label">Mood</h2></div>
+                <span class="optional-tag required-tag">Required</span>
               </div>
               <div class="mood-options" id="mood-options"></div>
-              <p class="field-error" id="mood-error" role="alert" hidden>Please choose the mood that fits today.</p>
+              <p class="field-error" id="mood-error" role="alert" hidden>Choose a mood before saving.</p>
             </section>
 
             <details class="form-card details-card" id="details-card">
               <summary class="form-card-heading details-summary">
-                <span><span class="card-kicker">02 / THE DETAILS</span><strong>A little more, if you like</strong></span>
-                <span class="optional-tag">All optional <span class="chevron" aria-hidden="true">⌄</span></span>
+                <span><span class="card-kicker">02 / DETAILS</span><strong>More details</strong></span>
+                <span class="optional-tag">Optional <span class="chevron" aria-hidden="true">⌄</span></span>
               </summary>
               <div class="details-content">
-                <p class="details-intro">Patterns can be helpful. Add anything that feels worth remembering.</p>
+                <p class="details-intro">Add anything else you set up to track in this entry. You can change these fields below.</p>
                 <div class="field-grid" id="daily-fields"></div>
-                <button class="button button-outline modify-fields-button" id="modify-fields-button" type="button">Modify or add fields</button>
+                <button class="button button-outline modify-fields-button" id="modify-fields-button" type="button">Edit or add fields</button>
               </div>
             </details>
             <div class="form-footer">
-              <p>Your check-in is encrypted on this device before it syncs.</p>
+              <p>Your entry is encrypted on this device before it syncs.</p>
               <div class="form-actions">
-                <button class="button button-outline shift-entry-button" id="shift-entry-button" type="button" disabled>Shift one day back</button>
-                <button class="button button-primary save-button" type="submit"><span id="save-button-label">Save today</span><span aria-hidden="true">↗</span></button>
+                <button class="button button-outline shift-entry-button" id="shift-entry-button" type="button" disabled>Move to previous day</button>
+                <button class="button button-primary save-button" type="submit"><span id="save-button-label">Save entry</span><span aria-hidden="true">↗</span></button>
               </div>
             </div>
             <p class="shift-entry-status" id="shift-entry-status" role="status" aria-live="polite" hidden></p>
@@ -264,9 +264,9 @@
         <section class="view" id="data-view" aria-labelledby="data-title" hidden>
           <div class="page-heading data-heading">
             <button class="back-link" type="button" data-view="home"><span aria-hidden="true">←</span> Home</button>
-            <p class="eyebrow">YOUR JOURNEY</p>
-            <h1 id="data-title">The shape of <em>your days.</em></h1>
-            <p class="page-intro">A little perspective, one day at a time.</p>
+            <p class="eyebrow">SAVED ENTRIES</p>
+            <h1 id="data-title">Your entries <em>by date.</em></h1>
+            <p class="page-intro">Choose a month or year to see which days have saved entries.</p>
           </div>
           <div class="data-toolbar">
             <div class="view-switch" role="group" aria-label="Calendar period">
@@ -278,28 +278,28 @@
               <strong id="period-label"></strong>
               <button class="icon-button" id="period-next" type="button" aria-label="Next period">→</button>
             </div>
-            <button class="button button-outline analysis-button" type="button" data-view="analysis"><span aria-hidden="true">⌁</span> Detailed analysis</button>
+            <button class="button button-outline analysis-button" type="button" data-view="analysis"><span aria-hidden="true">⌁</span> Analysis</button>
           </div>
           <div class="data-summary" id="data-summary" aria-live="polite"></div>
-          <section class="calendar-card" aria-label="Mood calendar">
+          <section class="calendar-card" aria-label="Entry calendar">
             <div class="calendar-title-row">
-              <div><p class="card-kicker">MOOD CALENDAR</p><h2 id="calendar-heading"></h2></div>
+              <div><p class="card-kicker">CALENDAR</p><h2 id="calendar-heading"></h2></div>
               <span class="optional-tag" id="calendar-entry-count"></span>
             </div>
             <div id="calendar-content"></div>
             <div class="legend" id="mood-legend"></div>
           </section>
           <section class="data-bottom">
-            <div class="data-bottom-copy"><p class="card-kicker">YOUR DATA, YOURS</p><h2>Private by nature.</h2><p>Your journal and field settings are encrypted on this device before they sync.</p></div>
+            <div class="data-bottom-copy"><p class="card-kicker">PRIVACY</p><h2>Your data</h2><p>Your entries and field settings are encrypted on this device before they sync.</p></div>
           </section>
         </section>
 
         <section class="view" id="analysis-view" aria-labelledby="analysis-title" hidden>
           <div class="page-heading">
-            <button class="back-link" type="button" data-view="data"><span aria-hidden="true">←</span> Your data</button>
-            <p class="eyebrow">NOTICE THE PATTERNS</p>
-            <h1 id="analysis-title">A closer <em>look.</em></h1>
-            <p class="page-intro">Choose what to compare. Your observations, your way.</p>
+            <button class="back-link" type="button" data-view="data"><span aria-hidden="true">←</span> Your entries</button>
+            <p class="eyebrow">CHARTS</p>
+            <h1 id="analysis-title">Compare your <em>entries.</em></h1>
+            <p class="page-intro">Choose a month or year and select the fields to show in the chart.</p>
           </div>
           <section class="analysis-card">
             <div class="analysis-controls">
@@ -308,21 +308,21 @@
                 <strong id="analysis-period-label"></strong>
                 <button class="icon-button" id="analysis-next" type="button" aria-label="Next period">→</button>
               </div>
-              <div class="view-switch" role="group" aria-label="Analysis grouping">
+              <div class="view-switch" role="group" aria-label="Chart grouping">
                 <button type="button" class="switch-button active" data-analysis-mode="month" aria-pressed="true">By day</button>
                 <button type="button" class="switch-button" data-analysis-mode="year" aria-pressed="false">By month</button>
               </div>
             </div>
             <div class="analysis-body">
               <aside class="metric-panel">
-                <p class="card-kicker">COMPARE</p>
-                <h2>Show me</h2>
+                <p class="card-kicker">FIELDS</p>
+                <h2>Choose fields</h2>
                 <div id="metric-options" class="metric-options"></div>
               </aside>
               <div class="chart-panel">
-                <div class="chart-header"><div><p class="card-kicker">YOUR RHYTHM</p><h2 id="chart-heading"></h2></div><span class="optional-tag" id="chart-entry-count"></span></div>
+                <div class="chart-header"><div><p class="card-kicker">CHART</p><h2 id="chart-heading"></h2></div><span class="optional-tag" id="chart-entry-count"></span></div>
                 <div class="chart-wrap" id="chart-wrap"><svg id="analysis-chart" role="img"></svg></div>
-                <p class="chart-note">Each line is scaled to its own range so you can compare how it moves.</p>
+                <p class="chart-note">Each line is scaled to its own range so you can compare how the fields change.</p>
                 <div class="chart-legend" id="chart-legend"></div>
                 <div class="analysis-records" id="analysis-records"></div>
               </div>
@@ -331,16 +331,16 @@
           </section>
         </section>
       </main>
-      <footer class="site-footer"><span>spirits<span class="brand-period">.</span></span><span>A gentle practice of noticing.</span></footer>
+      <footer class="site-footer"><span>Journal</span><span>Life is much easier when you are at peace with it.</span></footer>
     </div>
 
     <dialog class="app-dialog" id="field-manager-dialog" aria-labelledby="field-manager-title">
-      <div class="dialog-heading"><div><p class="card-kicker">YOUR DAILY CHECK-IN</p><h2 id="field-manager-title">Modify or add fields</h2></div><button class="icon-button" id="field-manager-close" type="button" aria-label="Close">×</button></div>
+      <div class="dialog-heading"><div><p class="card-kicker">ENTRY FIELDS</p><h2 id="field-manager-title">Edit or add fields</h2></div><button class="icon-button" id="field-manager-close" type="button" aria-label="Close">×</button></div>
       <div id="field-manager-list" class="field-manager-list"></div>
       <button class="button button-outline" id="add-field-button" type="button">+ Add new field</button>
       <form class="field-editor" id="field-editor" hidden>
         <h3 id="field-editor-title">Add a field</h3>
-        <label class="field"><span>Field type</span><select id="field-type" required><option value="mood">Moods 1–9</option><option value="scale">Scale 0–9</option><option value="yesno">Yes/No</option><option value="text">Text</option></select></label>
+        <label class="field"><span>Field type</span><select id="field-type" required><option value="mood">Mood 1–9</option><option value="scale">Scale 0–9</option><option value="yesno">Yes / No</option><option value="text">Text</option></select></label>
         <label class="field"><span>Title or question</span><input id="field-title" type="text" maxlength="80" required></label>
         <div id="field-type-options"></div>
         <div class="dialog-actions"><button class="button button-primary" id="save-field-button" type="submit">Save field</button><button class="button button-secondary" id="cancel-field-button" type="button">Cancel</button></div>
@@ -349,33 +349,33 @@
     </dialog>
 
     <dialog class="app-dialog confirm-dialog" id="confirm-delete-dialog" aria-labelledby="confirm-delete-title">
-      <div class="dialog-heading"><div><p class="card-kicker">PERMANENT DELETE</p><h2 id="confirm-delete-title">Remove this data?</h2></div></div>
-      <p class="confirm-message">Are you sure you want to remove this data? Removing this data will remove it permanently and you will never be able to access it again.</p>
-      <label class="recovery-acknowledgement"><input id="confirm-delete-check" type="checkbox"><span>I am aware removing this data entry removes it permanently</span></label>
+      <div class="dialog-heading"><div><p class="card-kicker">DELETE VALUE</p><h2 id="confirm-delete-title">Delete this value?</h2></div></div>
+      <p class="confirm-message">This value will be permanently deleted from the entry and cannot be restored.</p>
+      <label class="recovery-acknowledgement"><input id="confirm-delete-check" type="checkbox"><span>I understand this value will be deleted permanently</span></label>
       <div class="dialog-actions"><button class="button button-primary" id="confirm-delete-button" type="button" disabled>Delete</button><button class="button button-secondary" id="cancel-delete-button" type="button">Cancel</button></div>
       <p class="dialog-status" id="confirm-delete-status" role="status" aria-live="polite"></p>
     </dialog>
 
     <dialog class="app-dialog confirm-dialog" id="install-dialog" aria-labelledby="install-dialog-title">
-      <div class="dialog-heading"><div><p class="card-kicker">KEEP YOUR JOURNAL CLOSE</p><h2 id="install-dialog-title">Install Spirits</h2></div></div>
+      <div class="dialog-heading"><div><p class="card-kicker">INSTALL JOURNAL</p><h2 id="install-dialog-title">Install Journal</h2></div></div>
       <p class="confirm-message" id="install-instructions"></p>
-      <div class="dialog-actions"><button class="button button-primary" id="install-dialog-close" type="button">Got it</button></div>
+      <div class="dialog-actions"><button class="button button-primary" id="install-dialog-close" type="button">Close</button></div>
     </dialog>
 
     <dialog class="app-dialog confirm-dialog" id="confirm-shift-dialog" aria-labelledby="confirm-shift-title">
-      <div class="dialog-heading"><div><p class="card-kicker">MOVE DAILY ENTRY</p><h2 id="confirm-shift-title">Shift this entry back?</h2></div></div>
+      <div class="dialog-heading"><div><p class="card-kicker">MOVE ENTRY</p><h2 id="confirm-shift-title">Move this entry to the previous day?</h2></div></div>
       <p id="confirm-shift-message" class="confirm-message"></p>
       <div class="dialog-actions">
         <button class="button button-primary" id="confirm-shift-button" type="button">Move entry</button>
-        <button class="button button-secondary" id="cancel-shift-button" type="button">Keep this date</button>
+        <button class="button button-secondary" id="cancel-shift-button" type="button">Cancel</button>
       </div>
       <p class="dialog-status" id="confirm-shift-status" role="status" aria-live="polite"></p>
     </dialog>
 
     <dialog class="app-dialog confirm-dialog" id="confirm-field-delete-dialog" aria-labelledby="confirm-field-delete-title">
-      <div class="dialog-heading"><div><p class="card-kicker">REMOVE FROM FORM</p><h2 id="confirm-field-delete-title">Remove this field?</h2></div></div>
+      <div class="dialog-heading"><div><p class="card-kicker">REMOVE FIELD</p><h2 id="confirm-field-delete-title">Remove this field?</h2></div></div>
       <p id="confirm-field-delete-message" class="confirm-message"></p>
-      <div class="dialog-actions"><button class="button button-primary" id="confirm-field-delete-button" type="button">Delete</button><button class="button button-secondary" id="cancel-field-delete-button" type="button">Cancel</button></div>
+      <div class="dialog-actions"><button class="button button-primary" id="confirm-field-delete-button" type="button">Remove field</button><button class="button button-secondary" id="cancel-field-delete-button" type="button">Cancel</button></div>
     </dialog>
 
     <script src="vendor/supabase-js-2.121.0.min.js" integrity="sha384-xPlYsSCG/gQjLwknZeAPdZpraBh7KIZ+GVbdBo3yzz8sCINvO7Kj215CUGYANena" defer></script>
