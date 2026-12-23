@@ -22,6 +22,7 @@ function loadApp(mockSupabaseClient = null) {
     previousDateKey,
     dayForEntry,
     normalizeSchema,
+    recoverSchema,
     migrateRecord,
     sanitizeJournalHtml,
     journalPlainText,
@@ -233,6 +234,71 @@ test("normalizeSchema preserves valid fields, clones defaults, and remaps legacy
     { id: "dup", type: "text", title: "One" },
     { id: "dup", type: "text", title: "Two" }
   ]), /field schema is invalid/i);
+});
+
+test("recoverSchema salvages malformed and legacy schemas without blocking unlock", () => {
+  const app = loadApp();
+  const malformed = app.recoverSchema([
+    {
+      id: "mood",
+      type: "mood",
+      title: "Mood",
+      options: [{ value: 1, label: "Low", color: "#6B342E" }]
+    },
+    { id: "bad", type: "text", title: "   " },
+    { id: "future", type: "slider", title: "Future" },
+    { id: "dup", type: "text", title: "One" },
+    { id: "dup", type: "text", title: "Two" },
+    { id: "journal", type: "text", title: "Wrong type" },
+    { id: "note", type: "text", title: "Note" }
+  ]);
+  assert.equal(malformed.droppedInvalid, true);
+  assert.deepEqual(toPlain(malformed.schema.map((field) => field.id)), ["mood", "journal", "dup", "note"]);
+  assert.equal(malformed.schema[1].type, "journal");
+
+  const legacy = app.recoverSchema({
+    fields: [
+      { id: "work-intensity", title: "Work", type: "scale", min: 1, max: 5, labels: { 1: "Light", 5: "Heavy" } },
+      { id: "daily-comment", title: "Note", type: "text", size: "big" },
+      { id: "second-chakra-struggle", title: "Chakra", type: "yesno" }
+    ],
+    moodHiddenInAnalysis: false
+  });
+  assert.equal(legacy.droppedInvalid, false);
+  assert.deepEqual(toPlain(legacy.schema.map((field) => field.id)), [
+    "mood", "journal", "work-intensity", "daily-comment", "second-chakra-struggle"
+  ]);
+  assert.deepEqual(toPlain(legacy.schema[2].labels), ["Light", "2", "3", "4", "Heavy"]);
+  assert.equal(legacy.schema[3].size, "big");
+
+  const unknownShape = app.recoverSchema({ unexpected: true });
+  assert.equal(unknownShape.droppedInvalid, true);
+  assert.equal(unknownShape.schema.length, 9);
+  assert.equal(unknownShape.schema[1].type, "journal");
+  const empty = app.recoverSchema([]);
+  assert.equal(empty.droppedInvalid, false);
+  assert.equal(empty.schema.length, 9);
+});
+
+test("migrateRecord flattens legacy values payloads into current field ids", () => {
+  const app = loadApp();
+  const recovered = app.recoverSchema({
+    fields: [
+      { id: "work-intensity", title: "Work", type: "scale", min: 1, max: 5, labels: { 1: "Light", 5: "Heavy" } },
+      { id: "daily-comment", title: "Note", type: "text", size: "small" }
+    ]
+  }).schema;
+  app.setState({ schema: recovered });
+  const migrated = app.migrateRecord({
+    grade: 5,
+    values: { "work-intensity": 3, "daily-comment": " keep spaces " },
+    updatedAt: "2025-02-03T04:05:06.000Z"
+  });
+  assert.equal(migrated.mood, 5);
+  assert.equal(migrated["work-intensity"], 3);
+  assert.equal(migrated["daily-comment"], " keep spaces ");
+  assert.equal(migrated.updatedAt, "2025-02-03T04:05:06.000Z");
+  assert.equal("values" in migrated, false);
 });
 
 test("journal rich text sanitizes formatting and preserves spaces and blank lines", () => {
