@@ -382,6 +382,7 @@ test("startup waits for INITIAL_SESSION before choosing the access screen", () =
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   assert.match(html, /id="loading-screen"/);
   assert.match(html, /id="auth-screen"[^>]*\bhidden\b/);
+  assert.match(html, /id="unlock-submit"/);
   assert.match(html, /class="pin-digit"/);
   assert.doesNotMatch(html, /id="pin-input"/);
 
@@ -432,6 +433,36 @@ test("startup waits for INITIAL_SESSION before choosing the access screen", () =
   app.handleAuthStateChange("SIGNED_OUT", null);
   assert.equal(elements.authScreen.hidden, false);
   assert.equal(elements.pinScreen.hidden, true);
+});
+
+test("PIN entry masks digits and avoids password-manager suggestions", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
+  const pinForm = html.match(/<form id="pin-form"[\s\S]*?<\/form>/)?.[0] || "";
+  const pinSetupForm = html.match(/<form id="pin-setup-form"[\s\S]*?<\/form>/)?.[0] || "";
+  assert.ok(pinForm);
+  assert.ok(pinSetupForm);
+  for (const form of [pinForm, pinSetupForm]) {
+    assert.doesNotMatch(form, /type="password"/);
+    assert.match(form, /autocomplete="off"/);
+    assert.match(form, /data-lpignore="true"/);
+    assert.match(form, /data-1p-ignore="true"/);
+    assert.match(form, /data-bwignore="true"/);
+  }
+  const digits = [...pinForm.matchAll(/<input class="pin-digit"[^>]*>/g)].map((match) => match[0]);
+  assert.equal(digits.length, 4);
+  for (const tag of digits) {
+    assert.match(tag, /type="text"/);
+    assert.match(tag, /inputmode="numeric"/);
+    assert.match(tag, /autocomplete="off"/);
+    assert.match(tag, /autocorrect="off"/);
+    assert.match(tag, /autocapitalize="off"/);
+    assert.match(tag, /spellcheck="false"/);
+  }
+  assert.match(pinForm, /class="pin-legacy-input" type="text"[^>]*autocomplete="off"/);
+  assert.match(css, /\.pin-digit\s*\{[^}]*color:\s*transparent/s);
+  assert.match(css, /\.pin-digit:not\(:placeholder-shown\)\s*\{[^}]*radial-gradient/s);
+  assert.match(css, /\.pin-legacy-input\s*\{[^}]*-webkit-text-security:\s*disc/s);
 });
 
 test("device PIN wraps use v2 metadata while legacy 6-digit wrappers still unlock", async () => {

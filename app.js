@@ -135,6 +135,7 @@ const JOURNAL_ENTITY_MAP = {
     unlockScreen: document.querySelector("#unlock-screen"),
     unlockForm: document.querySelector("#unlock-form"),
     unlockPassword: document.querySelector("#unlock-password"),
+    unlockSubmit: document.querySelector("#unlock-submit"),
     unlockStatus: document.querySelector("#unlock-status"),
     pinScreen: document.querySelector("#pin-screen"),
     pinForm: document.querySelector("#pin-form"),
@@ -218,6 +219,8 @@ const JOURNAL_ENTITY_MAP = {
   let analysisAnchor = startOfMonth(dayForEntry());
   let deferredInstallPrompt = null;
   let installCompleted = false;
+  let authSubmissionInFlight = false;
+  let unlockSubmissionInFlight = false;
   let pinSubmissionInFlight = false;
   let pinSetupInFlight = false;
 
@@ -791,6 +794,34 @@ const JOURNAL_ENTITY_MAP = {
     button.setAttribute("aria-busy", String(busy));
     const label = busy ? button.dataset.busyLabel : button.dataset.idleLabel;
     if (label) button.textContent = label;
+  }
+
+  function setInputsReadOnly(inputs, readOnly) {
+    for (const input of inputs) {
+      if (input) input.readOnly = readOnly;
+    }
+  }
+
+  function setControlsDisabled(controls, disabled) {
+    for (const control of controls) {
+      if (control) control.disabled = disabled;
+    }
+  }
+
+  function setAuthBusy(busy) {
+    elements.authForm.classList.toggle("is-busy", busy);
+    elements.authForm.setAttribute("aria-busy", String(busy));
+    setInputsReadOnly([elements.authEmail, elements.authPassword], busy);
+    setControlsDisabled([elements.authSubmit, elements.authSwitch, elements.forgotPassword], busy);
+    setAccessButtonBusy(elements.authSubmit, busy);
+  }
+
+  function setUnlockBusy(busy) {
+    elements.unlockForm.classList.toggle("is-busy", busy);
+    elements.unlockForm.setAttribute("aria-busy", String(busy));
+    setInputsReadOnly([elements.unlockPassword], busy);
+    setControlsDisabled([elements.unlockSubmit, elements.lockedLogout], busy);
+    setAccessButtonBusy(elements.unlockSubmit, busy);
   }
 
   function pinEntryComplete() {
@@ -2447,17 +2478,19 @@ const JOURNAL_ENTITY_MAP = {
       const profile = await readProfile(currentUser.id);
       if (!hasAnyEncryptionKeys(profile)) {
         await beginFirstTimeSetup(password, profile);
-        return;
+        return true;
       }
       if (!hasCompleteEncryptionKeys(profile)) {
         throw new Error("Your encryption settings are incomplete or unsupported. No stored data was changed.");
       }
       masterKey = await unwrapMasterKey(passwordWrapFromProfile(profile), password);
       await unlockJournal();
+      return true;
     } catch (error) {
       clearUnlockedState();
       entries = {};
       setAccessStatus(statusElement, `Your journal could not be unlocked: ${error.message}`, true);
+      return false;
     }
   }
 
@@ -2477,9 +2510,9 @@ const JOURNAL_ENTITY_MAP = {
     elements.authEmail.value = user.email || "";
     if (password === undefined) {
       presentLockedGate();
-    } else {
-      await unlockWithPassword(password, elements.authStatus);
+      return true;
     }
+    return unlockWithPassword(password, elements.authStatus);
   }
 
   async function unlockJournal() {
@@ -2590,7 +2623,9 @@ const JOURNAL_ENTITY_MAP = {
   function setAuthMode(mode) {
     authMode = mode;
     const signingUp = mode === "signup";
-    elements.authSubmit.textContent = signingUp ? "Create account" : "Log in";
+    elements.authSubmit.dataset.idleLabel = signingUp ? "Create account" : "Log in";
+    elements.authSubmit.dataset.busyLabel = signingUp ? "Creating account…" : "Logging in…";
+    if (!authSubmissionInFlight) elements.authSubmit.textContent = elements.authSubmit.dataset.idleLabel;
     elements.authPassword.autocomplete = signingUp ? "new-password" : "current-password";
     elements.authPassword.minLength = signingUp ? 8 : 1;
     elements.authSwitchCopy.textContent = signingUp ? "Already have an account?" : "New to Journal?";
@@ -2599,35 +2634,59 @@ const JOURNAL_ENTITY_MAP = {
 
   async function handleAuthSubmit(event) {
     event.preventDefault();
-    setAccessStatus(elements.authStatus, "");
+    if (authSubmissionInFlight) return;
+    authSubmissionInFlight = true;
+    const signingUp = authMode === "signup";
     const email = elements.authEmail.value.trim();
     const password = elements.authPassword.value;
+    setAuthBusy(true);
+    setAccessStatus(elements.authStatus, signingUp ? "Creating your account…" : "Signing in…", false, true);
     try {
-      const response = authMode === "signup"
+      const response = signingUp
         ? await supabaseClient.auth.signUp({
           email,
           password,
           options: { emailRedirectTo: REDIRECT_URL }
         })
         : await supabaseClient.auth.signInWithPassword({ email, password });
-      elements.authPassword.value = "";
       if (response.error) throw response.error;
       if (response.data.session && response.data.user) {
-        await showSessionGate(response.data.user, password);
+        setAccessStatus(elements.authStatus, "Opening your journal…", false, true);
+        const opened = await showSessionGate(response.data.user, password);
+        if (opened) {
+          elements.authPassword.value = "";
+          setAccessStatus(elements.authStatus, "");
+        }
       } else {
+        elements.authPassword.value = "";
         setAccessStatus(elements.authStatus, "Check your email to confirm your account, then log in to set up your encryption and Recovery Key.");
         setAuthMode("login");
       }
     } catch (error) {
       setAccessStatus(elements.authStatus, error.message, true);
+    } finally {
+      authSubmissionInFlight = false;
+      setAuthBusy(false);
     }
   }
 
   async function handleUnlockSubmit(event) {
     event.preventDefault();
-    setAccessStatus(elements.unlockStatus, "");
-    await unlockWithPassword(elements.unlockPassword.value, elements.unlockStatus);
-    elements.unlockPassword.value = "";
+    if (unlockSubmissionInFlight) return;
+    unlockSubmissionInFlight = true;
+    const password = elements.unlockPassword.value;
+    setUnlockBusy(true);
+    setAccessStatus(elements.unlockStatus, "Opening your journal…", false, true);
+    try {
+      const opened = await unlockWithPassword(password, elements.unlockStatus);
+      if (opened) {
+        elements.unlockPassword.value = "";
+        setAccessStatus(elements.unlockStatus, "");
+      }
+    } finally {
+      unlockSubmissionInFlight = false;
+      setUnlockBusy(false);
+    }
   }
 
   async function handleRecoverySetup(event) {
@@ -2973,6 +3032,8 @@ const JOURNAL_ENTITY_MAP = {
         setAccessStatus(elements.authStatus, error.message, true);
       }
     });
+    elements.unlockSubmit.dataset.idleLabel = "Unlock journal";
+    elements.unlockSubmit.dataset.busyLabel = "Unlocking…";
     elements.unlockForm.addEventListener("submit", handleUnlockSubmit);
     elements.pinForm.addEventListener("submit", handlePinSubmit);
     elements.pinLegacyInput.addEventListener("input", () => {
