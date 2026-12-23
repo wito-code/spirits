@@ -83,10 +83,21 @@
         <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
         <p class="eyebrow">YOUR JOURNAL IS LOCKED</p>
         <h1 id="pin-title">Welcome <em>back.</em></h1>
-        <p class="access-intro">Enter your device PIN to unlock your journal. A new device or a failed PIN uses your account password or Recovery Key instead.</p>
-        <form id="pin-form" class="access-form">
-          <label class="field"><span>Device PIN</span><input id="pin-input" type="password" inputmode="numeric" pattern="[0-9]{6,12}" minlength="6" maxlength="12" autocomplete="off" required></label>
-          <button class="button button-primary access-submit" type="submit">Unlock journal</button>
+        <p class="access-intro" id="pin-intro">Enter your 4-digit device PIN to unlock your journal. A new device or a failed PIN uses your account password or Recovery Key instead.</p>
+        <form id="pin-form" class="access-form pin-form">
+          <div class="pin-field" id="pin-legacy-field" hidden>
+            <label class="field"><span>Current device PIN</span><input id="pin-legacy-input" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required></label>
+          </div>
+          <div class="pin-field" id="pin-digit-field">
+            <span class="pin-field-label" id="pin-digits-label">Device PIN</span>
+            <div class="pin-digits" id="pin-digits" role="group" aria-labelledby="pin-digits-label">
+              <input class="pin-digit" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" aria-label="PIN digit 1">
+              <input class="pin-digit" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" aria-label="PIN digit 2">
+              <input class="pin-digit" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" aria-label="PIN digit 3">
+              <input class="pin-digit" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" aria-label="PIN digit 4">
+            </div>
+          </div>
+          <button class="button button-primary access-submit" id="pin-submit" type="submit">Unlock journal</button>
         </form>
         <button class="text-button access-link" id="pin-use-password" type="button">Use account password</button>
         <button class="text-button access-link" id="pin-locked-logout" type="button">Log out</button>
@@ -99,11 +110,27 @@
         <a class="access-brand" href="./" aria-label="Spirits"><span class="brand-mark" aria-hidden="true">s</span><span>spirits<span class="brand-period">.</span></span></a>
         <p class="eyebrow">TRUST THIS DEVICE</p>
         <h1 id="pin-setup-title">Set a device <em>PIN.</em></h1>
-        <p class="access-intro">Your PIN is kept on this device only and is never sent to Supabase. It does not replace your account password or Recovery Key.</p>
-        <form id="pin-setup-form" class="access-form">
-          <label class="field"><span>Choose a PIN (6–12 digits)</span><input id="pin-create" type="password" inputmode="numeric" pattern="[0-9]{6,12}" minlength="6" maxlength="12" autocomplete="new-password" required></label>
-          <label class="field"><span>Confirm PIN</span><input id="pin-confirm" type="password" inputmode="numeric" pattern="[0-9]{6,12}" minlength="6" maxlength="12" autocomplete="new-password" required></label>
-          <button class="button button-primary access-submit" type="submit">Save PIN and open journal</button>
+        <p class="access-intro" id="pin-setup-intro">Your 4-digit PIN is kept on this device only and is never sent to Supabase. It does not replace your account password or Recovery Key.</p>
+        <form id="pin-setup-form" class="access-form pin-form">
+          <div class="pin-field">
+            <span class="pin-field-label" id="pin-create-label">New 4-digit PIN</span>
+            <div class="pin-digits" id="pin-create-digits" role="group" aria-labelledby="pin-create-label">
+              <input class="pin-digit" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" aria-label="New PIN digit 1">
+              <input class="pin-digit" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" aria-label="New PIN digit 2">
+              <input class="pin-digit" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" aria-label="New PIN digit 3">
+              <input class="pin-digit" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" aria-label="New PIN digit 4">
+            </div>
+          </div>
+          <div class="pin-field">
+            <span class="pin-field-label" id="pin-confirm-label">Confirm PIN</span>
+            <div class="pin-digits" id="pin-confirm-digits" role="group" aria-labelledby="pin-confirm-label">
+              <input class="pin-digit" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" aria-label="Confirm PIN digit 1">
+              <input class="pin-digit" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" aria-label="Confirm PIN digit 2">
+              <input class="pin-digit" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" aria-label="Confirm PIN digit 3">
+              <input class="pin-digit" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" aria-label="Confirm PIN digit 4">
+            </div>
+          </div>
+          <button class="button button-primary access-submit" id="pin-setup-submit" type="submit">Save PIN and open journal</button>
         </form>
         <p class="access-status" id="pin-setup-status" role="status" aria-live="polite"></p>
       </div>

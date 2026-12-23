@@ -8,6 +8,8 @@ const RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const SCHEMA_ENTRY_DATE = "0001-01-01";
 const REDIRECT_URL = "https://wito-code.github.io/spirits/";
 const DEVICE_PIN_ITERATIONS = 310000;
+const PIN_LENGTH = 4;
+const DEVICE_PIN_VERSION = 2;
 
 (() => {
   let supabaseClient = null;
@@ -120,14 +122,21 @@ const DEVICE_PIN_ITERATIONS = 310000;
     unlockStatus: document.querySelector("#unlock-status"),
     pinScreen: document.querySelector("#pin-screen"),
     pinForm: document.querySelector("#pin-form"),
-    pinInput: document.querySelector("#pin-input"),
+    pinIntro: document.querySelector("#pin-intro"),
+    pinLegacyField: document.querySelector("#pin-legacy-field"),
+    pinLegacyInput: document.querySelector("#pin-legacy-input"),
+    pinDigitField: document.querySelector("#pin-digit-field"),
+    pinDigits: document.querySelector("#pin-digits"),
+    pinSubmit: document.querySelector("#pin-submit"),
     pinStatus: document.querySelector("#pin-status"),
     pinUsePassword: document.querySelector("#pin-use-password"),
     pinLockedLogout: document.querySelector("#pin-locked-logout"),
     pinSetupScreen: document.querySelector("#pin-setup-screen"),
     pinSetupForm: document.querySelector("#pin-setup-form"),
-    pinCreate: document.querySelector("#pin-create"),
-    pinConfirm: document.querySelector("#pin-confirm"),
+    pinSetupIntro: document.querySelector("#pin-setup-intro"),
+    pinCreateDigits: document.querySelector("#pin-create-digits"),
+    pinConfirmDigits: document.querySelector("#pin-confirm-digits"),
+    pinSetupSubmit: document.querySelector("#pin-setup-submit"),
     pinSetupStatus: document.querySelector("#pin-setup-status"),
     recoverySetupScreen: document.querySelector("#recovery-setup-screen"),
     recoverySetupForm: document.querySelector("#recovery-setup-form"),
@@ -193,6 +202,8 @@ const DEVICE_PIN_ITERATIONS = 310000;
   let analysisAnchor = startOfMonth(dayForEntry());
   let deferredInstallPrompt = null;
   let installCompleted = false;
+  let pinSubmissionInFlight = false;
+  let pinSetupInFlight = false;
 
   function localDateKey(date) {
     const year = date.getFullYear();
@@ -433,9 +444,25 @@ const DEVICE_PIN_ITERATIONS = 310000;
     return userId ? `spirits-device-key:${userId}` : null;
   }
 
-  function hasDevicePin(userId = currentUser?.id) {
+  function readStoredDevicePin(userId = currentUser?.id) {
     const key = devicePinStorageKey(userId);
-    return Boolean(key && localStorage.getItem(key));
+    const stored = key && localStorage.getItem(key);
+    if (!stored) return null;
+    try {
+      const record = JSON.parse(stored);
+      return record && typeof record === "object" ? record : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function hasDevicePin(userId = currentUser?.id) {
+    return Boolean(readStoredDevicePin(userId));
+  }
+
+  function isLegacyDevicePin(userId = currentUser?.id) {
+    const record = readStoredDevicePin(userId);
+    return Boolean(record) && (record.version !== DEVICE_PIN_VERSION || record.pinLength !== PIN_LENGTH);
   }
 
   async function saveDevicePin(pin, key = masterKey) {
@@ -452,6 +479,8 @@ const DEVICE_PIN_ITERATIONS = 310000;
       const storageKey = devicePinStorageKey();
       if (!storageKey) throw new Error("The current user is unavailable.");
       localStorage.setItem(storageKey, JSON.stringify({
+        version: DEVICE_PIN_VERSION,
+        pinLength: PIN_LENGTH,
         ciphertext: toBase64(new Uint8Array(ciphertext)),
         iv: toBase64(iv),
         salt: toBase64(salt),
@@ -466,8 +495,13 @@ const DEVICE_PIN_ITERATIONS = 310000;
     const storageKey = devicePinStorageKey();
     const stored = storageKey && localStorage.getItem(storageKey);
     if (!stored) throw new Error("No trusted-device PIN is set up. Use your account password.");
-    const wrapped = JSON.parse(stored);
-    if (!Number.isInteger(wrapped.iterations) || wrapped.iterations < 210000) {
+    let wrapped;
+    try {
+      wrapped = JSON.parse(stored);
+    } catch {
+      throw new Error("The trusted-device PIN settings are invalid. Use your account password.");
+    }
+    if (!wrapped || !Number.isInteger(wrapped.iterations) || wrapped.iterations < 210000) {
       throw new Error("The trusted-device PIN settings are invalid. Use your account password.");
     }
     const wrappingKey = await deriveWrappingKey(pin, fromBase64(wrapped.salt), wrapped.iterations);
@@ -481,6 +515,195 @@ const DEVICE_PIN_ITERATIONS = 310000;
     } catch {
       throw new Error("That PIN could not unlock this trusted device. Use your account password or Recovery Key.");
     }
+  }
+
+  function pinDigitInputs(container) {
+    return container ? [...container.querySelectorAll(".pin-digit")] : [];
+  }
+
+  function readPinDigits(container) {
+    return pinDigitInputs(container).map((input) => input.value.replace(/\D/g, "")).join("");
+  }
+
+  function clearPinDigits(container) {
+    pinDigitInputs(container).forEach((input) => { input.value = ""; });
+  }
+
+  function focusPinDigits(container, index = 0) {
+    const inputs = pinDigitInputs(container);
+    if (!inputs.length) return;
+    const target = inputs[Math.max(0, Math.min(index, inputs.length - 1))];
+    target.focus();
+    target.select?.();
+  }
+
+  function setPinDigitsDisabled(container, disabled) {
+    pinDigitInputs(container).forEach((input) => { input.disabled = disabled; });
+  }
+
+  function distributePinDigits(container, startIndex, digits) {
+    const inputs = pinDigitInputs(container);
+    digits.split("").slice(0, inputs.length - startIndex).forEach((digit, offset) => {
+      inputs[startIndex + offset].value = digit;
+    });
+  }
+
+  function clearPinInputs() {
+    clearPinDigits(elements.pinDigits);
+    clearPinDigits(elements.pinCreateDigits);
+    clearPinDigits(elements.pinConfirmDigits);
+    elements.pinLegacyInput.value = "";
+  }
+
+  function wirePinDigits(container, onComplete, onProgress) {
+    const inputs = pinDigitInputs(container);
+    inputs.forEach((input, index) => {
+      input.addEventListener("input", () => {
+        if (input.disabled) return;
+        const digits = input.value.replace(/\D/g, "");
+        if (digits.length > 1) {
+          inputs.forEach((item, itemIndex) => {
+            if (itemIndex >= index) item.value = "";
+          });
+          distributePinDigits(container, index, digits);
+          onProgress?.();
+          if (readPinDigits(container).length === inputs.length) {
+            input.blur();
+            onComplete();
+          } else {
+            focusPinDigits(container, Math.min(index + digits.length, inputs.length - 1));
+          }
+          return;
+        }
+        input.value = digits.slice(-1);
+        if (input.value && index < inputs.length - 1) focusPinDigits(container, index + 1);
+        onProgress?.();
+        if (readPinDigits(container).length === inputs.length) {
+          input.blur();
+          onComplete();
+        }
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Backspace" && !input.value && index > 0) {
+          event.preventDefault();
+          inputs[index - 1].value = "";
+          focusPinDigits(container, index - 1);
+          onProgress?.();
+        } else if (event.key === "ArrowLeft" && index > 0) {
+          event.preventDefault();
+          focusPinDigits(container, index - 1);
+        } else if (event.key === "ArrowRight" && index < inputs.length - 1) {
+          event.preventDefault();
+          focusPinDigits(container, index + 1);
+        }
+      });
+      input.addEventListener("paste", (event) => {
+        const pasted = (event.clipboardData?.getData("text") || "").replace(/\D/g, "");
+        if (!pasted) return;
+        event.preventDefault();
+        distributePinDigits(container, 0, pasted);
+        onProgress?.();
+        const filled = readPinDigits(container);
+        if (filled.length === inputs.length) {
+          inputs[inputs.length - 1].blur();
+          onComplete();
+        } else {
+          focusPinDigits(container, filled.length);
+        }
+      });
+      input.addEventListener("focus", () => input.select?.());
+    });
+  }
+
+  function setAccessButtonBusy(button, busy) {
+    if (!button) return;
+    button.classList.toggle("is-busy", busy);
+    button.setAttribute("aria-busy", String(busy));
+    const label = busy ? button.dataset.busyLabel : button.dataset.idleLabel;
+    if (label) button.textContent = label;
+  }
+
+  function pinEntryComplete() {
+    if (isLegacyDevicePin()) return elements.pinLegacyInput.value.trim().length > 0;
+    return readPinDigits(elements.pinDigits).length === PIN_LENGTH;
+  }
+
+  function syncPinUnlockState() {
+    if (!elements.pinSubmit) return;
+    elements.pinSubmit.disabled = pinSubmissionInFlight || !pinEntryComplete();
+  }
+
+  function pinSetupComplete() {
+    return readPinDigits(elements.pinCreateDigits).length === PIN_LENGTH &&
+      readPinDigits(elements.pinConfirmDigits).length === PIN_LENGTH;
+  }
+
+  function syncPinSetupState() {
+    if (!elements.pinSetupSubmit) return;
+    elements.pinSetupSubmit.disabled = pinSetupInFlight || !pinSetupComplete();
+  }
+
+  function setPinUnlockBusy(busy) {
+    elements.pinForm.classList.toggle("is-busy", busy);
+    elements.pinDigits.classList.toggle("is-busy", busy);
+    setPinDigitsDisabled(elements.pinDigits, busy);
+    elements.pinLegacyInput.disabled = busy;
+    elements.pinUsePassword.disabled = busy;
+    elements.pinLockedLogout.disabled = busy;
+    setAccessButtonBusy(elements.pinSubmit, busy);
+    syncPinUnlockState();
+  }
+
+  function setPinSetupBusy(busy) {
+    elements.pinSetupForm.classList.toggle("is-busy", busy);
+    setPinDigitsDisabled(elements.pinCreateDigits, busy);
+    setPinDigitsDisabled(elements.pinConfirmDigits, busy);
+    setAccessButtonBusy(elements.pinSetupSubmit, busy);
+    syncPinSetupState();
+  }
+
+  function focusPinUnlockEntry() {
+    if (isLegacyDevicePin()) {
+      elements.pinLegacyInput.focus();
+    } else {
+      focusPinDigits(elements.pinDigits, 0);
+    }
+  }
+
+  function showPinScreen() {
+    const legacy = isLegacyDevicePin();
+    elements.pinLegacyField.hidden = !legacy;
+    elements.pinLegacyInput.required = legacy;
+    elements.pinDigitField.hidden = legacy;
+    elements.pinDigits.classList.remove("is-busy");
+    elements.pinIntro.textContent = legacy
+      ? "Your saved PIN uses the older format. Enter it once to unlock, then choose a new 4-digit PIN for this device."
+      : "Enter your 4-digit device PIN to unlock your journal. A new device or a failed PIN uses your account password or Recovery Key instead.";
+    elements.pinSubmit.dataset.idleLabel = legacy ? "Unlock and update PIN" : "Unlock journal";
+    elements.pinSubmit.dataset.busyLabel = "Unlocking…";
+    clearPinInputs();
+    setAccessStatus(elements.pinStatus, "");
+    showAccessScreen(elements.pinScreen);
+    setPinUnlockBusy(false);
+    focusPinUnlockEntry();
+  }
+
+  function showPinSetupScreen() {
+    const replacingLegacy = isLegacyDevicePin();
+    elements.pinSetupIntro.textContent = replacingLegacy
+      ? "Your older PIN was accepted. Choose a new 4-digit PIN to replace it on this device. It is never sent to Supabase."
+      : "Your 4-digit PIN is kept on this device only and is never sent to Supabase. It does not replace your account password or Recovery Key.";
+    elements.pinSetupSubmit.dataset.idleLabel = "Save PIN and open journal";
+    elements.pinSetupSubmit.dataset.busyLabel = "Saving PIN…";
+    clearPinDigits(elements.pinCreateDigits);
+    clearPinDigits(elements.pinConfirmDigits);
+    setAccessStatus(
+      elements.pinSetupStatus,
+      replacingLegacy ? "Your old PIN was accepted. Set a new 4-digit PIN to finish updating this device." : ""
+    );
+    showAccessScreen(elements.pinSetupScreen);
+    setPinSetupBusy(false);
+    focusPinDigits(elements.pinCreateDigits, 0);
   }
 
   async function encryptEntry(date, record) {
@@ -1826,9 +2049,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     elements.recentLabel.textContent = "";
     elements.calendarEntryCount.textContent = "";
     elements.chartEntryCount.textContent = "";
-    elements.pinInput.value = "";
-    elements.pinCreate.value = "";
-    elements.pinConfirm.value = "";
+    clearPinInputs();
     elements.unlockPassword.value = "";
   }
 
@@ -1887,9 +2108,10 @@ const DEVICE_PIN_ITERATIONS = 310000;
     elements.appRoot.hidden = Boolean(screen);
   }
 
-  function setAccessStatus(element, message, isError = false) {
+  function setAccessStatus(element, message, isError = false, isBusy = false) {
     element.textContent = message;
     element.dataset.error = String(isError);
+    element.dataset.busy = String(isBusy);
   }
 
   async function readProfile(userId) {
@@ -1977,20 +2199,22 @@ const DEVICE_PIN_ITERATIONS = 310000;
     }
   }
 
+  function presentLockedGate() {
+    if (hasDevicePin()) {
+      showPinScreen();
+      return;
+    }
+    setAccessStatus(elements.unlockStatus, "");
+    showAccessScreen(elements.unlockScreen);
+    elements.unlockPassword.focus();
+  }
+
   async function showSessionGate(user, password) {
     clearUnlockedState();
     currentUser = user;
     elements.authEmail.value = user.email || "";
     if (password === undefined) {
-      if (hasDevicePin(user.id)) {
-        setAccessStatus(elements.pinStatus, "");
-        showAccessScreen(elements.pinScreen);
-        elements.pinInput.focus();
-      } else {
-        setAccessStatus(elements.unlockStatus, "");
-        showAccessScreen(elements.unlockScreen);
-        elements.unlockPassword.focus();
-      }
+      presentLockedGate();
     } else {
       await unlockWithPassword(password, elements.authStatus);
     }
@@ -1999,9 +2223,8 @@ const DEVICE_PIN_ITERATIONS = 310000;
   async function unlockJournal() {
     await loadCloudEntries();
     elements.unlockPassword.value = "";
-    if (!hasDevicePin()) {
-      showAccessScreen(elements.pinSetupScreen);
-      elements.pinCreate.focus();
+    if (!hasDevicePin() || isLegacyDevicePin()) {
+      showPinSetupScreen();
       return;
     }
     showAccessScreen(null);
@@ -2009,48 +2232,84 @@ const DEVICE_PIN_ITERATIONS = 310000;
   }
 
   async function handlePinSubmit(event) {
-    event.preventDefault();
-    setAccessStatus(elements.pinStatus, "");
+    event?.preventDefault();
+    if (pinSubmissionInFlight) return;
+    const legacy = isLegacyDevicePin();
+    const pin = legacy ? elements.pinLegacyInput.value.trim() : readPinDigits(elements.pinDigits);
+    if (legacy) {
+      if (!/^\d{6,12}$/.test(pin)) {
+        setAccessStatus(elements.pinStatus, "Enter your current 6–12 digit PIN, or use your account password.", true);
+        elements.pinLegacyInput.focus();
+        return;
+      }
+    } else if (!/^\d{4}$/.test(pin)) {
+      setAccessStatus(elements.pinStatus, "Enter all 4 digits of your PIN.", true);
+      focusPinDigits(elements.pinDigits, 0);
+      return;
+    }
+    pinSubmissionInFlight = true;
+    setPinUnlockBusy(true);
+    setAccessStatus(elements.pinStatus, "Unlocking your journal…", false, true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
     try {
-      masterKey = await unwrapDevicePin(elements.pinInput.value);
-      elements.pinInput.value = "";
+      masterKey = await unwrapDevicePin(pin);
       await unlockJournal();
+      clearPinInputs();
     } catch (error) {
       clearUnlockedState();
-      elements.pinInput.value = "";
+      clearPinInputs();
       setAccessStatus(elements.pinStatus, error.message, true);
+      focusPinUnlockEntry();
+    } finally {
+      pinSubmissionInFlight = false;
+      setPinUnlockBusy(false);
     }
   }
 
   async function handlePinSetup(event) {
-    event.preventDefault();
-    const pin = elements.pinCreate.value;
-    if (!/^\d{6,12}$/.test(pin)) {
-      setAccessStatus(elements.pinSetupStatus, "Choose a PIN with 6–12 digits.", true);
+    event?.preventDefault();
+    if (pinSetupInFlight) return;
+    const pin = readPinDigits(elements.pinCreateDigits);
+    const confirmation = readPinDigits(elements.pinConfirmDigits);
+    if (!/^\d{4}$/.test(pin)) {
+      setAccessStatus(elements.pinSetupStatus, "Choose a 4-digit PIN.", true);
+      focusPinDigits(elements.pinCreateDigits, 0);
       return;
     }
-    if (pin !== elements.pinConfirm.value) {
-      setAccessStatus(elements.pinSetupStatus, "The PINs do not match.", true);
+    if (pin !== confirmation) {
+      setAccessStatus(elements.pinSetupStatus, "The PINs do not match. Enter the confirmation again.", true);
+      clearPinDigits(elements.pinConfirmDigits);
+      syncPinSetupState();
+      focusPinDigits(elements.pinConfirmDigits, 0);
       return;
     }
+    pinSetupInFlight = true;
+    setPinSetupBusy(true);
+    setAccessStatus(elements.pinSetupStatus, "Saving your PIN on this device…", false, true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
     try {
       await saveDevicePin(pin);
-      elements.pinCreate.value = "";
-      elements.pinConfirm.value = "";
+      clearPinInputs();
       setAccessStatus(elements.pinSetupStatus, "");
       showAccessScreen(null);
       openView("home");
     } catch (error) {
+      clearPinInputs();
       setAccessStatus(elements.pinSetupStatus, `The trusted-device PIN could not be saved: ${error.message}`, true);
+      focusPinDigits(elements.pinCreateDigits, 0);
+    } finally {
+      pinSetupInFlight = false;
+      setPinSetupBusy(false);
     }
   }
 
   function useAccountPassword() {
     masterKey = null;
     entries = {};
-    elements.pinInput.value = "";
+    clearPinInputs();
     setAccessStatus(elements.unlockStatus, "");
     showAccessScreen(elements.unlockScreen);
+    setPinUnlockBusy(false);
     elements.unlockPassword.focus();
   }
 
@@ -2250,9 +2509,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
     }
     const storageKey = devicePinStorageKey();
     if (storageKey) localStorage.removeItem(storageKey);
-    elements.pinInput.value = "";
-    elements.pinCreate.value = "";
-    elements.pinConfirm.value = "";
+    clearPinInputs();
     currentUser = null;
     recoveryNeedsSetup = false;
     setRecoveryMode(false);
@@ -2417,7 +2674,30 @@ const DEVICE_PIN_ITERATIONS = 310000;
     });
     elements.unlockForm.addEventListener("submit", handleUnlockSubmit);
     elements.pinForm.addEventListener("submit", handlePinSubmit);
+    elements.pinLegacyInput.addEventListener("input", () => {
+      setAccessStatus(elements.pinStatus, "");
+      syncPinUnlockState();
+    });
+    wirePinDigits(elements.pinDigits, () => {
+      void handlePinSubmit();
+    }, () => {
+      setAccessStatus(elements.pinStatus, "");
+      syncPinUnlockState();
+    });
     elements.pinSetupForm.addEventListener("submit", handlePinSetup);
+    wirePinDigits(elements.pinCreateDigits, () => {
+      if (readPinDigits(elements.pinConfirmDigits).length === PIN_LENGTH) void handlePinSetup();
+      else focusPinDigits(elements.pinConfirmDigits, 0);
+    }, () => {
+      setAccessStatus(elements.pinSetupStatus, "");
+      syncPinSetupState();
+    });
+    wirePinDigits(elements.pinConfirmDigits, () => {
+      void handlePinSetup();
+    }, () => {
+      setAccessStatus(elements.pinSetupStatus, "");
+      syncPinSetupState();
+    });
     elements.pinUsePassword.addEventListener("click", useAccountPassword);
     elements.pinLockedLogout.addEventListener("click", logout);
     elements.recoverySetupForm.addEventListener("submit", handleRecoverySetup);
@@ -2509,7 +2789,7 @@ const DEVICE_PIN_ITERATIONS = 310000;
         clearUnlockedState();
         setAccessStatus(elements.unlockStatus, "");
         setAccessStatus(elements.pinStatus, "");
-        showAccessScreen(hasDevicePin() ? elements.pinScreen : elements.unlockScreen);
+        presentLockedGate();
       }
     });
 

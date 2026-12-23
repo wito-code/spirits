@@ -28,10 +28,17 @@ function loadApp(mockSupabaseClient = null) {
     nextUpdatedAt,
     saveEntryRow,
     handleAuthStateChange,
+    isLegacyDevicePin,
+    readStoredDevicePin,
+    saveDevicePin,
+    unwrapDevicePin,
     getElements() { return elements; },
     setLocalStorage(key, value) {
       if (value === null) localStorage.removeItem(key);
       else localStorage.setItem(key, value);
+    },
+    getLocalStorage(key) {
+      return localStorage.getItem(key);
     },
     setState(state) {
       if ("schema" in state) schema = state.schema;
@@ -325,6 +332,8 @@ test("startup waits for INITIAL_SESSION before choosing the access screen", () =
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   assert.match(html, /id="loading-screen"/);
   assert.match(html, /id="auth-screen"[^>]*\bhidden\b/);
+  assert.match(html, /class="pin-digit"/);
+  assert.doesNotMatch(html, /id="pin-input"/);
 
   const app = loadApp();
   const elements = app.getElements();
@@ -342,14 +351,66 @@ test("startup waits for INITIAL_SESSION before choosing the access screen", () =
   assert.equal(elements.pinScreen.hidden, true);
   assert.equal(elements.unlockScreen.hidden, false);
 
+  // Legacy records (no version/pinLength) open the fallback unlock field instead of the 4-digit boxes.
   app.setLocalStorage(`spirits-device-key:${user.id}`, "{}");
   app.handleAuthStateChange("INITIAL_SESSION", { user });
   assert.equal(elements.loadingScreen.hidden, true);
   assert.equal(elements.authScreen.hidden, true);
   assert.equal(elements.unlockScreen.hidden, true);
   assert.equal(elements.pinScreen.hidden, false);
+  assert.equal(elements.pinLegacyField.hidden, false);
+  assert.equal(elements.pinDigitField.hidden, true);
+  assert.match(elements.pinIntro.textContent, /older format/i);
+  assert.equal(elements.pinSubmit.textContent, "Unlock and update PIN");
+
+  // Modern 4-digit records open the four-box PIN screen.
+  app.setLocalStorage(`spirits-device-key:${user.id}`, JSON.stringify({
+    version: 2,
+    pinLength: 4,
+    ciphertext: "x",
+    iv: "x",
+    salt: "x",
+    iterations: 310000
+  }));
+  app.handleAuthStateChange("INITIAL_SESSION", { user });
+  assert.equal(elements.pinScreen.hidden, false);
+  assert.equal(elements.pinLegacyField.hidden, true);
+  assert.equal(elements.pinDigitField.hidden, false);
+  assert.match(elements.pinIntro.textContent, /4-digit/);
+  assert.equal(elements.pinSubmit.textContent, "Unlock journal");
 
   app.handleAuthStateChange("SIGNED_OUT", null);
   assert.equal(elements.authScreen.hidden, false);
   assert.equal(elements.pinScreen.hidden, true);
+});
+
+test("device PIN wraps use v2 metadata while legacy 6-digit wrappers still unlock", async () => {
+  const app = loadApp();
+  const user = { id: "user-1", email: "journal@example.test" };
+  app.setState({ currentUser: user, masterKey: await generateMasterKey() });
+  const storageKey = `spirits-device-key:${user.id}`;
+
+  await app.saveDevicePin("123456");
+  const modern = JSON.parse(app.getLocalStorage(storageKey));
+  assert.equal(modern.version, 2);
+  assert.equal(modern.pinLength, 4);
+
+  // Simulate an existing 6-digit record saved before version/pinLength metadata existed.
+  delete modern.version;
+  delete modern.pinLength;
+  app.setLocalStorage(storageKey, JSON.stringify(modern));
+  assert.equal(app.isLegacyDevicePin(), true);
+
+  const legacyUnlockedKey = await app.unwrapDevicePin("123456");
+  assert.equal(legacyUnlockedKey.type, "secret");
+  assert.equal(legacyUnlockedKey.extractable, true);
+
+  await app.saveDevicePin("4321", legacyUnlockedKey);
+  const migrated = JSON.parse(app.getLocalStorage(storageKey));
+  assert.equal(migrated.version, 2);
+  assert.equal(migrated.pinLength, 4);
+  assert.equal(app.isLegacyDevicePin(), false);
+
+  const unlockedKey = await app.unwrapDevicePin("4321");
+  assert.equal(unlockedKey.type, "secret");
 });
