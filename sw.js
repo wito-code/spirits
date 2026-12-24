@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "spirits-shell-v19";
+const CACHE_NAME = "spirits-shell-v20";
 const APP_SHELL = [
   "./",
   "./index.html",
