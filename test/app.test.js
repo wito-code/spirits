@@ -23,6 +23,10 @@ function loadApp(mockSupabaseClient = null) {
     dayForEntry,
     normalizeSchema,
     recoverSchema,
+    organizeSchema,
+    customFieldPlacement,
+    activeMainFields,
+    activeDetailFields,
     migrateRecord,
     sanitizeJournalHtml,
     journalPlainText,
@@ -211,10 +215,13 @@ test("normalizeSchema preserves valid fields, clones defaults, and remaps legacy
   });
   assert.deepEqual(toPlain(normalized[2]), {
     id: "rest", type: "scale", title: "Rest", deletedFromForm: false,
-    min: 0, max: 2, labels: ["None", "Some", "Lots"]
+    min: 0, max: 2, labels: ["None", "Some", "Lots"], placement: "details"
   });
   assert.equal(normalized[3].size, "big");
+  assert.equal(normalized[3].textStyle, "plain");
+  assert.equal(normalized[3].placement, "details");
   assert.equal(normalized[4].deletedFromForm, false);
+  assert.equal(normalized[4].placement, "details");
 
   const retiredJournal = app.normalizeSchema([
     {
@@ -299,6 +306,69 @@ test("migrateRecord flattens legacy values payloads into current field ids", () 
   assert.equal(migrated["daily-comment"], " keep spaces ");
   assert.equal(migrated.updatedAt, "2025-02-03T04:05:06.000Z");
   assert.equal("values" in migrated, false);
+});
+
+test("schema placement and text style keep outside fields before details after Journal", () => {
+  const app = loadApp();
+  const schema = app.normalizeSchema([
+    {
+      id: "mood",
+      type: "mood",
+      title: "Mood",
+      options: [{ value: 1, label: "Calm", color: "#6B342E" }]
+    },
+    { id: "detail-a", type: "text", title: "Detail A" },
+    { id: "main-a", type: "text", title: "Main A", placement: "main", textStyle: "journal" },
+    { id: "main-b", type: "scale", title: "Main B", placement: "main", min: 0, max: 2, labels: ["Low", "Mid", "High"] },
+    { id: "detail-b", type: "yesno", title: "Detail B" },
+    { id: "journal", type: "journal", title: "Journal" }
+  ]);
+
+  const byId = Object.fromEntries(schema.map((field) => [field.id, field]));
+  assert.equal(byId["main-a"].placement, "main");
+  assert.equal(byId["main-a"].textStyle, "journal");
+  assert.equal(byId["main-b"].placement, "main");
+  assert.equal(byId["main-b"].textStyle, undefined);
+  assert.equal(byId["detail-a"].placement, "details");
+  assert.equal(byId["detail-a"].textStyle, "plain");
+  assert.equal(byId["detail-b"].textStyle, undefined);
+  assert.equal(byId.mood.placement, undefined);
+  assert.equal(byId.journal.placement, undefined);
+
+  const organized = app.organizeSchema(schema);
+  assert.deepEqual(toPlain(organized.map((field) => field.id)), [
+    "mood", "journal", "main-a", "main-b", "detail-a", "detail-b"
+  ]);
+  app.setState({ schema });
+  assert.deepEqual(toPlain(app.activeMainFields().map((field) => field.id)), ["main-a", "main-b"]);
+  assert.deepEqual(toPlain(app.activeDetailFields().map((field) => field.id)), ["detail-a", "detail-b"]);
+});
+
+test("journal-style text fields sanitize and strip empty rich text on migration", () => {
+  const app = loadApp();
+  app.setState({
+    schema: app.normalizeSchema([
+      {
+        id: "mood",
+        type: "mood",
+        title: "Mood",
+        options: [{ value: 1, label: "Calm", color: "#6B342E" }]
+      },
+      { id: "journal", type: "journal", title: "Journal" },
+      { id: "note", type: "text", title: "Note", textStyle: "journal" },
+      { id: "plain", type: "text", title: "Plain" }
+    ])
+  });
+  const migrated = app.migrateRecord({
+    note: '<div>  Keep   spaces  </div><div><br></div><div><b>Bold</b> and <i>italic</i></div><script>ignored()</script>',
+    plain: '<b>keep literal</b>'
+  });
+  assert.equal(
+    migrated.note,
+    '<div>  Keep   spaces  </div><div><br></div><div><strong>Bold</strong> and <em>italic</em></div>'
+  );
+  assert.equal(migrated.plain, '<b>keep literal</b>');
+  assert.equal(app.migrateRecord({ note: "<div><br></div>" }).note, undefined);
 });
 
 test("journal rich text sanitizes formatting and preserves spaces and blank lines", () => {

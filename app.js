@@ -84,6 +84,7 @@ const JOURNAL_ENTITY_MAP = {
     journalItalicButton: document.querySelector("#journal-italic-button"),
     journalResizeButton: document.querySelector("#journal-resize-button"),
     dailyFields: document.querySelector("#daily-fields"),
+    mainFields: document.querySelector("#main-fields"),
     detailsCard: document.querySelector("#details-card"),
     modifyFieldsButton: document.querySelector("#modify-fields-button"),
     shiftEntryButton: document.querySelector("#shift-entry-button"),
@@ -274,8 +275,32 @@ const JOURNAL_ENTITY_MAP = {
     return field?.type === "mood" || field?.type === "journal";
   }
 
+  function customFieldPlacement(field) {
+    return field?.placement === "main" ? "main" : "details";
+  }
+
+  function activeMainFields() {
+    return schema.filter((field) =>
+      !field.deletedFromForm && !isRequiredField(field) && customFieldPlacement(field) === "main"
+    );
+  }
+
   function activeDetailFields() {
-    return schema.filter((field) => !field.deletedFromForm && field.type !== "mood" && field.type !== "journal");
+    return schema.filter((field) =>
+      !field.deletedFromForm && !isRequiredField(field) && customFieldPlacement(field) === "details"
+    );
+  }
+
+  function organizeSchema(fields) {
+    const active = fields.filter((field) => !field.deletedFromForm);
+    const retired = fields.filter((field) => field.deletedFromForm);
+    return [
+      ...active.filter((field) => field.type === "mood"),
+      ...active.filter((field) => field.type === "journal"),
+      ...active.filter((field) => !isRequiredField(field) && customFieldPlacement(field) === "main"),
+      ...active.filter((field) => !isRequiredField(field) && customFieldPlacement(field) === "details"),
+      ...retired
+    ];
   }
 
   function moodForValue(value) {
@@ -410,7 +435,7 @@ const JOURNAL_ENTITY_MAP = {
   }
 
   function defaultSchema() {
-    return DEFAULT_SCHEMA.map((field) => structuredClone(field));
+    return normalizeSchema(DEFAULT_SCHEMA);
   }
 
   function normalizeSchemaField(candidate, ids) {
@@ -452,10 +477,12 @@ const JOURNAL_ENTITY_MAP = {
       field.labels = candidate.labels.map((label) => String(label).trim().slice(0, 48));
     } else if (field.type === "text") {
       field.size = candidate.size === "big" ? "big" : "small";
+      field.textStyle = candidate.textStyle === "journal" ? "journal" : "plain";
     } else if (field.type === "journal") {
       field.title = JOURNAL_FIELD_TITLE;
       field.deletedFromForm = false;
     }
+    if (!isRequiredField(field)) field.placement = customFieldPlacement(candidate);
     return field;
   }
 
@@ -574,7 +601,12 @@ const JOURNAL_ENTITY_MAP = {
       } else if (field.type === "yesno" && ["yes", "no"].includes(value)) {
         record[id] = value;
       } else if (field.type === "text" && typeof value === "string") {
-        record[id] = value.slice(0, 4000);
+        if (field.textStyle === "journal") {
+          const rich = sanitizeJournalHtml(value);
+          if (journalHasContent(rich)) record[id] = rich;
+        } else {
+          record[id] = value.slice(0, 4000);
+        }
       } else if (field.type === "journal" && typeof value === "string") {
         const journal = sanitizeJournalHtml(value);
         if (journalHasContent(journal)) record[id] = journal;
@@ -1120,6 +1152,7 @@ const JOURNAL_ENTITY_MAP = {
     );
     if (Object.keys(migratedRecords).length) await saveCloudEntries(migratedRecords);
     renderMetricOptions();
+    renderMainFields();
     renderDailyFields();
     renderHome();
     renderData();
@@ -1145,7 +1178,7 @@ const JOURNAL_ENTITY_MAP = {
   }
 
   async function saveSchema(nextSchema) {
-    const normalized = normalizeSchema(nextSchema);
+    const normalized = organizeSchema(normalizeSchema(nextSchema));
     const { row: savedRow } = await saveEntryRow(
       SCHEMA_ENTRY_DATE,
       { schema: normalized },
@@ -1154,9 +1187,12 @@ const JOURNAL_ENTITY_MAP = {
     );
     schema = normalized;
     schemaUpdatedAt = savedRow.updated_at;
+    const currentKey = elements.entryDate.value;
+    const savedRecord = currentKey ? entries[currentKey] || {} : {};
     renderMoodOptions();
     renderMetricOptions();
-    renderDailyFields();
+    renderMainFields(savedRecord);
+    renderDailyFields(savedRecord);
     renderHome();
     renderData();
     renderAnalysis();
@@ -1266,124 +1302,294 @@ const JOURNAL_ENTITY_MAP = {
     }
   }
 
+  function appendRichTextComposer(wrapper, field, saved, ariaLabelledBy) {
+    const toolbar = document.createElement("div");
+    toolbar.className = "journal-toolbar";
+    toolbar.setAttribute("role", "toolbar");
+    toolbar.setAttribute("aria-label", `${field.title} formatting`);
+    const boldButton = document.createElement("button");
+    boldButton.type = "button";
+    boldButton.className = "journal-format-button";
+    boldButton.setAttribute("aria-label", "Bold");
+    boldButton.setAttribute("aria-pressed", "false");
+    boldButton.title = "Bold (Ctrl/⌘ B)";
+    boldButton.dataset.formatCommand = "bold";
+    const boldMark = document.createElement("strong");
+    boldMark.textContent = "B";
+    boldButton.append(boldMark);
+    const italicButton = document.createElement("button");
+    italicButton.type = "button";
+    italicButton.className = "journal-format-button";
+    italicButton.setAttribute("aria-label", "Italic");
+    italicButton.setAttribute("aria-pressed", "false");
+    italicButton.title = "Italic (Ctrl/⌘ I)";
+    italicButton.dataset.formatCommand = "italic";
+    const italicMark = document.createElement("em");
+    italicMark.textContent = "I";
+    italicButton.append(italicMark);
+    const toolbarHint = document.createElement("span");
+    toolbarHint.className = "journal-toolbar-hint";
+    toolbarHint.textContent = "Select text to make it bold or italic.";
+    toolbar.append(boldButton, italicButton, toolbarHint);
+
+    const page = document.createElement("div");
+    page.className = "journal-page";
+    const editor = document.createElement("div");
+    editor.className = "journal-editor rich-text-editor";
+    editor.setAttribute("contenteditable", "true");
+    editor.setAttribute("role", "textbox");
+    editor.setAttribute("aria-multiline", "true");
+    if (ariaLabelledBy) editor.setAttribute("aria-labelledby", ariaLabelledBy);
+    editor.dataset.placeholder = "Write a note…";
+    editor.dataset.fieldId = field.id;
+    editor.dataset.size = field.size === "big" ? "big" : "small";
+    editor.setAttribute("spellcheck", "true");
+    editor.innerHTML = sanitizeJournalHtml(typeof saved[field.id] === "string" ? saved[field.id] : "");
+    page.append(editor);
+
+    const actions = document.createElement("div");
+    actions.className = "journal-actions";
+    const hint = document.createElement("p");
+    hint.className = "journal-hint";
+    hint.textContent = "The page grows as you write.";
+    const resizeButton = document.createElement("button");
+    resizeButton.type = "button";
+    resizeButton.className = "text-button journal-resize-button";
+    resizeButton.textContent = "Expand";
+    resizeButton.setAttribute("aria-expanded", "false");
+    actions.append(hint, resizeButton);
+
+    const refresh = () => {
+      setRichTextEmptyState(editor);
+      updateRichToolbarState(editor, boldButton, italicButton);
+    };
+    for (const [command, button] of [["bold", boldButton], ["italic", italicButton]]) {
+      button.addEventListener("mousedown", (event) => event.preventDefault());
+      button.addEventListener("click", () => {
+        applyRichTextFormat(editor, command, boldButton, italicButton);
+        setRichTextEmptyState(editor);
+      });
+    }
+    editor.addEventListener("input", refresh);
+    editor.addEventListener("focus", refresh);
+    editor.addEventListener("keyup", refresh);
+    editor.addEventListener("mouseup", refresh);
+    editor.addEventListener("keydown", (event) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      const command = key === "b" ? "bold" : key === "i" ? "italic" : "";
+      if (!command) return;
+      event.preventDefault();
+      applyRichTextFormat(editor, command, boldButton, italicButton);
+      setRichTextEmptyState(editor);
+    });
+    editor.addEventListener("paste", (event) => {
+      const text = event.clipboardData?.getData("text/plain");
+      if (typeof text !== "string") return;
+      event.preventDefault();
+      insertPlainTextIntoEditor(editor, text);
+      refresh();
+    });
+    resizeButton.addEventListener("click", () => {
+      const expanded = resizeButton.getAttribute("aria-expanded") !== "true";
+      resizeButton.setAttribute("aria-expanded", String(expanded));
+      resizeButton.textContent = expanded ? "Reduce" : "Expand";
+      editor.classList.toggle("is-expanded", expanded);
+    });
+    setRichTextEmptyState(editor);
+    updateRichToolbarState(editor, boldButton, italicButton);
+    wrapper.append(toolbar, page, actions);
+  }
+
+  function buildFieldControl(field, saved, options = {}) {
+    const isRichText = field.type === "text" && field.textStyle === "journal";
+    const wrapper = document.createElement(isRichText ? "div" : "label");
+    wrapper.className = `field${field.type === "text" ? " field-wide" : ""}${isRichText ? " rich-text-field" : ""}`;
+    wrapper.dataset.fieldId = field.id;
+    const includeLabel = options.includeLabel !== false;
+    let labelId = options.titleId || "";
+    if (includeLabel) {
+      const caption = document.createElement("span");
+      caption.textContent = field.title;
+      if (isRichText) {
+        labelId = `field-label-${field.id}`;
+        caption.id = labelId;
+      }
+      wrapper.append(caption);
+    }
+    const labelControl = (control) => {
+      if (!includeLabel && options.titleId && typeof control?.setAttribute === "function") {
+        control.setAttribute("aria-labelledby", options.titleId);
+      }
+      return control;
+    };
+    if (field.type === "scale") {
+      const select = document.createElement("select");
+      select.name = field.id;
+      const blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = "Not noted";
+      select.append(blank);
+      for (let value = field.min; value <= field.max; value += 1) {
+        const option = document.createElement("option");
+        option.value = String(value);
+        option.textContent = `${value} · ${field.labels[value - field.min] || value}`;
+        select.append(option);
+      }
+      if (saved[field.id] !== undefined) {
+        const previousValue = String(saved[field.id]);
+        if (![...select.options].some((option) => option.value === previousValue)) {
+          const historical = document.createElement("option");
+          historical.value = previousValue;
+          historical.textContent = `${previousValue} · Previously recorded`;
+          select.append(historical);
+        }
+        select.value = previousValue;
+      }
+      wrapper.append(labelControl(select));
+    } else if (field.type === "yesno") {
+      const controls = document.createElement("div");
+      controls.className = "yesno-toggle";
+      controls.setAttribute("role", "group");
+      controls.setAttribute("aria-label", field.title);
+      const hidden = document.createElement("input");
+      hidden.type = "hidden";
+      hidden.name = field.id;
+      hidden.value = saved[field.id] || "";
+      for (const value of ["yes", "no"]) {
+        const choice = document.createElement("button");
+        choice.type = "button";
+        choice.className = "yesno-choice";
+        choice.textContent = value === "yes" ? "Yes" : "No";
+        choice.setAttribute("aria-pressed", String(hidden.value === value));
+        choice.addEventListener("click", () => {
+          hidden.value = hidden.value === value ? "" : value;
+          controls.querySelectorAll("button").forEach((item) => item.setAttribute("aria-pressed", String(item === choice && hidden.value === value)));
+        });
+        controls.append(choice);
+      }
+      controls.append(hidden);
+      wrapper.append(controls);
+    } else if (isRichText) {
+      appendRichTextComposer(wrapper, field, saved, labelId);
+    } else if (field.type === "text") {
+      const textarea = document.createElement("textarea");
+      textarea.name = field.id;
+      textarea.maxLength = 4000;
+      textarea.rows = field.size === "big" ? 6 : 3;
+      textarea.placeholder = "Write a note…";
+      textarea.value = saved[field.id] || "";
+      wrapper.append(labelControl(textarea));
+      if (field.size === "big") {
+        const expand = document.createElement("button");
+        expand.type = "button";
+        expand.className = "text-button expand-text";
+        expand.textContent = "Expand";
+        expand.setAttribute("aria-expanded", "false");
+        expand.addEventListener("click", () => {
+          const expanded = expand.getAttribute("aria-expanded") !== "true";
+          expand.setAttribute("aria-expanded", String(expanded));
+          expand.textContent = expanded ? "Reduce" : "Expand";
+          textarea.rows = expanded ? 16 : 6;
+        });
+        wrapper.append(expand);
+      }
+    }
+    return wrapper;
+  }
+
   function renderDailyFields(saved = {}) {
     elements.dailyFields.replaceChildren();
     for (const field of activeDetailFields()) {
-      const label = document.createElement("label");
-      label.className = `field${field.type === "text" ? " field-wide" : ""}`;
-      const caption = document.createElement("span");
-      caption.textContent = field.title;
-      label.append(caption);
-      if (field.type === "scale") {
-        const select = document.createElement("select");
-        select.name = field.id;
-        const blank = document.createElement("option");
-        blank.value = "";
-        blank.textContent = "Not noted";
-        select.append(blank);
-        for (let value = field.min; value <= field.max; value += 1) {
-          const option = document.createElement("option");
-          option.value = String(value);
-          option.textContent = `${value} · ${field.labels[value - field.min] || value}`;
-          select.append(option);
-        }
-        if (saved[field.id] !== undefined) {
-          const previousValue = String(saved[field.id]);
-          if (![...select.options].some((option) => option.value === previousValue)) {
-            const historical = document.createElement("option");
-            historical.value = previousValue;
-            historical.textContent = `${previousValue} · Previously recorded`;
-            select.append(historical);
-          }
-          select.value = previousValue;
-        }
-        label.append(select);
-      } else if (field.type === "yesno") {
-        const controls = document.createElement("div");
-        controls.className = "yesno-toggle";
-        controls.setAttribute("role", "group");
-        controls.setAttribute("aria-label", field.title);
-        const hidden = document.createElement("input");
-        hidden.type = "hidden";
-        hidden.name = field.id;
-        hidden.value = saved[field.id] || "";
-        for (const value of ["yes", "no"]) {
-          const choice = document.createElement("button");
-          choice.type = "button";
-          choice.className = "yesno-choice";
-          choice.textContent = value === "yes" ? "Yes" : "No";
-          choice.setAttribute("aria-pressed", String(hidden.value === value));
-          choice.addEventListener("click", () => {
-            hidden.value = hidden.value === value ? "" : value;
-            controls.querySelectorAll("button").forEach((item) => item.setAttribute("aria-pressed", String(item === choice && hidden.value === value)));
-          });
-          controls.append(choice);
-        }
-        controls.append(hidden);
-        label.append(controls);
-      } else if (field.type === "text") {
-        const textarea = document.createElement("textarea");
-        textarea.name = field.id;
-        textarea.maxLength = 4000;
-        textarea.rows = field.size === "big" ? 6 : 3;
-        textarea.placeholder = "Write a note…";
-        textarea.value = saved[field.id] || "";
-        label.append(textarea);
-        if (field.size === "big") {
-          const expand = document.createElement("button");
-          expand.type = "button";
-          expand.className = "text-button expand-text";
-          expand.textContent = "Expand";
-          expand.setAttribute("aria-expanded", "false");
-          expand.addEventListener("click", () => {
-            const expanded = expand.getAttribute("aria-expanded") !== "true";
-            expand.setAttribute("aria-expanded", String(expanded));
-            expand.textContent = expanded ? "Reduce" : "Expand";
-            textarea.rows = expanded ? 16 : 6;
-          });
-          label.append(expand);
-        }
-      }
-      elements.dailyFields.append(label);
+      elements.dailyFields.append(buildFieldControl(field, saved, { includeLabel: true }));
     }
+  }
+
+  function renderMainFields(saved = {}) {
+    elements.mainFields.replaceChildren();
+    for (const field of activeMainFields()) {
+      const card = document.createElement("section");
+      card.className = "form-card main-field-card";
+      card.dataset.fieldId = field.id;
+      const heading = document.createElement("div");
+      heading.className = "form-card-heading main-field-heading";
+      const headingCopy = document.createElement("div");
+      const kicker = document.createElement("p");
+      kicker.className = "card-kicker";
+      kicker.textContent = "ENTRY FIELD";
+      const title = document.createElement("h2");
+      title.id = `main-field-title-${field.id}`;
+      title.textContent = field.title;
+      headingCopy.append(kicker, title);
+      const optional = document.createElement("span");
+      optional.className = "optional-tag";
+      optional.textContent = "Optional";
+      heading.append(headingCopy, optional);
+      card.append(heading, buildFieldControl(field, saved, { includeLabel: false, titleId: title.id }));
+      elements.mainFields.append(card);
+    }
+  }
+
+  function setRichTextEmptyState(editor) {
+    editor.dataset.empty = String(!journalHasContent(editor.innerHTML));
   }
 
   function setJournalEmptyState() {
-    const empty = !journalHasContent(elements.journalEditor.innerHTML);
-    elements.journalEditor.dataset.empty = String(empty);
+    setRichTextEmptyState(elements.journalEditor);
   }
 
-  function journalSelectionInEditor() {
+  function selectionInEditor(editor) {
     const selection = window.getSelection?.();
     if (!selection || !selection.rangeCount) return false;
     const node = selection.anchorNode;
-    return node === elements.journalEditor || elements.journalEditor.contains(node);
+    return Boolean(editor) && (node === editor || editor.contains(node));
   }
 
-  function updateJournalToolbarState() {
-    const inEditor = journalSelectionInEditor();
-    for (const [command, button] of [["bold", elements.journalBoldButton], ["italic", elements.journalItalicButton]]) {
+  function updateRichToolbarState(editor, boldButton, italicButton) {
+    if (!editor) return;
+    const inEditor = selectionInEditor(editor);
+    for (const [command, button] of [["bold", boldButton], ["italic", italicButton]]) {
       let active = false;
-      if (inEditor && typeof document.queryCommandState === "function") {
+      if (inEditor && button && typeof document.queryCommandState === "function") {
         try { active = document.queryCommandState(command) === true; } catch { active = false; }
       }
-      button.setAttribute("aria-pressed", String(active));
+      button?.setAttribute("aria-pressed", String(active));
     }
   }
 
-  function applyJournalFormat(command) {
-    elements.journalEditor.focus();
-    try { document.execCommand("styleWithCSS", false, false); } catch { /* older browsers */ }
-    try { document.execCommand(command, false, null); } catch { /* older browsers */ }
-    setJournalEmptyState();
-    updateJournalToolbarState();
+  function updateJournalToolbarState() {
+    updateRichToolbarState(elements.journalEditor, elements.journalBoldButton, elements.journalItalicButton);
   }
 
-  function insertJournalPlainText(text) {
+  function updateAllRichToolbarStates() {
+    updateJournalToolbarState();
+    for (const fieldRoot of document.querySelectorAll(".rich-text-field")) {
+      const editor = fieldRoot.querySelector(".journal-editor");
+      updateRichToolbarState(
+        editor,
+        fieldRoot.querySelector('[data-format-command="bold"]'),
+        fieldRoot.querySelector('[data-format-command="italic"]')
+      );
+    }
+  }
+
+  function applyRichTextFormat(editor, command, boldButton, italicButton) {
+    editor.focus();
+    try { document.execCommand("styleWithCSS", false, false); } catch { /* older browsers */ }
+    try { document.execCommand(command, false, null); } catch { /* older browsers */ }
+    setRichTextEmptyState(editor);
+    updateRichToolbarState(editor, boldButton, italicButton);
+  }
+
+  function applyJournalFormat(command) {
+    applyRichTextFormat(elements.journalEditor, command, elements.journalBoldButton, elements.journalItalicButton);
+  }
+
+  function insertPlainTextIntoEditor(editor, text) {
     const selection = window.getSelection?.();
     if (!selection || !selection.rangeCount) return;
     const range = selection.getRangeAt(0);
-    if (!elements.journalEditor.contains(range.commonAncestorContainer)) return;
+    if (!editor.contains(range.commonAncestorContainer)) return;
     range.deleteContents();
     if (!text) return;
     const fragment = document.createDocumentFragment();
@@ -1400,6 +1606,10 @@ const JOURNAL_ENTITY_MAP = {
       selection.removeAllRanges();
       selection.addRange(after);
     }
+  }
+
+  function insertJournalPlainText(text) {
+    insertPlainTextIntoEditor(elements.journalEditor, text);
   }
 
   function renderJournalField(saved = {}) {
@@ -1430,6 +1640,7 @@ const JOURNAL_ENTITY_MAP = {
     elements.moodError.hidden = true;
     elements.entryForm.reset();
     elements.entryDate.value = key;
+    renderMainFields(saved || {});
     renderDailyFields(saved || {});
     renderJournalField(saved || {});
     elements.detailsCard.open = activeDetailFields().length > 0;
@@ -1910,7 +2121,9 @@ const JOURNAL_ENTITY_MAP = {
       return `${numeric}${label ? ` · ${label}` : ""}${field.id === "sleep" ? " hours" : ""}`;
     }
     if (field.type === "yesno") return value === "yes" ? "Yes" : "No";
-    if (field.type === "journal") return journalPlainText(value);
+    if (field.type === "journal" || (field.type === "text" && field.textStyle === "journal")) {
+      return journalPlainText(value);
+    }
     return String(value);
   }
 
@@ -2006,13 +2219,48 @@ const JOURNAL_ENTITY_MAP = {
     return { mood: "Moods 1–9", scale: "Scale 0–9", yesno: "Yes/No", text: "Text", journal: "Journal" }[type] || type;
   }
 
+  function fieldTypeBadge(field) {
+    let label = fieldTypeLabel(field.type);
+    if (field.type === "text" && field.textStyle === "journal") label += " · Journal style";
+    if (isRequiredField(field)) {
+      label += field.type === "mood" ? " · Required · Always first" : " · Required · Always second";
+    }
+    return label;
+  }
+
+  function schemaWithGroups(mainFields = activeMainFields(), detailFields = activeDetailFields()) {
+    const active = schema.filter((field) => !field.deletedFromForm);
+    return organizeSchema([
+      ...active.filter((field) => isRequiredField(field)),
+      ...mainFields,
+      ...detailFields,
+      ...schema.filter((field) => field.deletedFromForm)
+    ]);
+  }
+
   function renderFieldManager() {
     elements.fieldManagerList.replaceChildren();
-    const activeFields = schema.filter((field) => !field.deletedFromForm);
-    activeFields.forEach((field, index) => {
+    const addSection = (title, fields, emptyMessage, buildItem) => {
+      const section = document.createElement("section");
+      section.className = "field-manager-section";
+      const heading = document.createElement("h3");
+      heading.className = "field-manager-section-title";
+      heading.textContent = title;
+      section.append(heading);
+      if (!fields.length && emptyMessage) {
+        const hint = document.createElement("p");
+        hint.className = "field-manager-hint";
+        hint.textContent = emptyMessage;
+        section.append(hint);
+      } else {
+        for (const field of fields) section.append(buildItem(field));
+      }
+      elements.fieldManagerList.append(section);
+    };
+    const buildItem = (field, options = {}) => {
+      const { group = [], canReorder = false, canEdit = false, canTogglePlacement = false, canDelete = false } = options;
       const item = document.createElement("article");
       item.className = "field-manager-item";
-      item.draggable = true;
       item.dataset.fieldId = field.id;
       const summary = document.createElement("div");
       summary.className = "field-manager-summary";
@@ -2021,26 +2269,40 @@ const JOURNAL_ENTITY_MAP = {
       title.textContent = field.title;
       const badge = document.createElement("span");
       badge.className = "field-type-badge";
-      badge.textContent = `${fieldTypeLabel(field.type)}${isRequiredField(field) ? " · Required" : ""}`;
+      badge.textContent = fieldTypeBadge(field);
       titleWrap.append(title, badge);
       const actions = document.createElement("div");
       actions.className = "field-manager-actions";
-      const up = document.createElement("button");
-      up.type = "button";
-      up.className = "icon-button reorder-button";
-      up.textContent = "↑";
-      up.setAttribute("aria-label", `Move ${field.title} up`);
-      up.disabled = index === 0;
-      up.addEventListener("click", () => void moveField(field.id, -1));
-      const down = document.createElement("button");
-      down.type = "button";
-      down.className = "icon-button reorder-button";
-      down.textContent = "↓";
-      down.setAttribute("aria-label", `Move ${field.title} down`);
-      down.disabled = index === activeFields.length - 1;
-      down.addEventListener("click", () => void moveField(field.id, 1));
-      actions.append(up, down);
-      if (field.type !== "journal") {
+      if (canReorder) {
+        item.draggable = true;
+        const index = group.findIndex((candidate) => candidate.id === field.id);
+        const up = document.createElement("button");
+        up.type = "button";
+        up.className = "icon-button reorder-button";
+        up.textContent = "↑";
+        up.setAttribute("aria-label", `Move ${field.title} up`);
+        up.disabled = index <= 0;
+        up.addEventListener("click", () => void moveField(field.id, -1));
+        const down = document.createElement("button");
+        down.type = "button";
+        down.className = "icon-button reorder-button";
+        down.textContent = "↓";
+        down.setAttribute("aria-label", `Move ${field.title} down`);
+        down.disabled = index < 0 || index >= group.length - 1;
+        down.addEventListener("click", () => void moveField(field.id, 1));
+        actions.append(up, down);
+        item.addEventListener("dragstart", (event) => {
+          event.dataTransfer?.setData("text/plain", field.id);
+          if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+        });
+        item.addEventListener("dragover", (event) => event.preventDefault());
+        item.addEventListener("drop", (event) => {
+          event.preventDefault();
+          const draggedId = event.dataTransfer?.getData("text/plain");
+          if (draggedId && draggedId !== field.id) void reorderFields(draggedId, field.id);
+        });
+      }
+      if (canEdit) {
         const edit = document.createElement("button");
         edit.type = "button";
         edit.className = "button button-secondary manager-action-button";
@@ -2048,7 +2310,18 @@ const JOURNAL_ENTITY_MAP = {
         edit.addEventListener("click", () => openFieldEditor(field));
         actions.append(edit);
       }
-      if (!isRequiredField(field)) {
+      if (canTogglePlacement) {
+        const placement = document.createElement("button");
+        placement.type = "button";
+        placement.className = "button button-secondary manager-action-button";
+        placement.textContent = customFieldPlacement(field) === "main" ? "Move inside details" : "Show outside details";
+        placement.addEventListener("click", () => void setFieldPlacement(
+          field.id,
+          customFieldPlacement(field) === "main" ? "details" : "main"
+        ));
+        actions.append(placement);
+      }
+      if (canDelete) {
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "button button-outline manager-action-button";
@@ -2058,48 +2331,52 @@ const JOURNAL_ENTITY_MAP = {
       }
       summary.append(titleWrap, actions);
       item.append(summary);
-      item.addEventListener("dragstart", (event) => {
-        event.dataTransfer?.setData("text/plain", field.id);
-        if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+      return item;
+    };
+
+    const fixedFields = [
+      ...schema.filter((field) => !field.deletedFromForm && field.type === "mood"),
+      ...schema.filter((field) => !field.deletedFromForm && field.type === "journal")
+    ];
+    addSection("Top of entry · fixed order", fixedFields, "", (field) => buildItem(field, {
+      canEdit: field.type !== "journal"
+    }));
+    addSection("Outside More details", activeMainFields(), "No fields are shown outside More details yet.", (field) => buildItem(field, {
+      group: activeMainFields(),
+      canReorder: true,
+      canEdit: true,
+      canTogglePlacement: true,
+      canDelete: true
+    }));
+    addSection("Inside More details", activeDetailFields(), "No custom fields are inside More details.", (field) => buildItem(field, {
+      group: activeDetailFields(),
+      canReorder: true,
+      canEdit: true,
+      canTogglePlacement: true,
+      canDelete: true
+    }));
+    const retired = schema.filter((field) => field.deletedFromForm);
+    if (retired.length) {
+      addSection("Removed fields", retired, "", (field) => {
+        const item = buildItem(field);
+        item.classList.add("retired-field");
+        const badge = item.querySelector(".field-type-badge");
+        if (badge) badge.textContent = `${badge.textContent.replace(" · Required · Always first", "").replace(" · Required · Always second", "")} · Retired`;
+        const actions = item.querySelector(".field-manager-actions");
+        const restore = document.createElement("button");
+        restore.type = "button";
+        restore.className = "button button-secondary manager-action-button";
+        restore.textContent = "Restore to form";
+        restore.addEventListener("click", () => void restoreField(field.id));
+        actions.append(restore);
+        return item;
       });
-      item.addEventListener("dragover", (event) => event.preventDefault());
-      item.addEventListener("drop", (event) => {
-        event.preventDefault();
-        const draggedId = event.dataTransfer?.getData("text/plain");
-        if (draggedId && draggedId !== field.id) void reorderFields(draggedId, field.id);
-      });
-      elements.fieldManagerList.append(item);
-    });
-    for (const field of schema.filter((candidate) => candidate.deletedFromForm)) {
-      const item = document.createElement("article");
-      item.className = "field-manager-item retired-field";
-      item.dataset.fieldId = field.id;
-      const summary = document.createElement("div");
-      summary.className = "field-manager-summary";
-      const titleWrap = document.createElement("div");
-      const title = document.createElement("strong");
-      title.textContent = field.title;
-      const badge = document.createElement("span");
-      badge.className = "field-type-badge";
-      badge.textContent = `${fieldTypeLabel(field.type)} · Retired`;
-      titleWrap.append(title, badge);
-      const actions = document.createElement("div");
-      actions.className = "field-manager-actions";
-      const restore = document.createElement("button");
-      restore.type = "button";
-      restore.className = "button button-secondary manager-action-button";
-      restore.textContent = "Restore to form";
-      restore.addEventListener("click", () => void restoreField(field.id));
-      actions.append(restore);
-      summary.append(titleWrap, actions);
-      item.append(summary);
-      elements.fieldManagerList.append(item);
     }
   }
 
   async function persistManagedSchema(nextSchema) {
     try {
-      await saveSchema(nextSchema);
+      await saveSchema(organizeSchema(nextSchema));
       renderFieldManager();
       elements.fieldManagerStatus.textContent = "Field settings saved.";
       elements.fieldManagerStatus.dataset.error = "false";
@@ -2112,23 +2389,46 @@ const JOURNAL_ENTITY_MAP = {
   }
 
   async function moveField(fieldId, offset) {
-    const active = schema.filter((field) => !field.deletedFromForm);
-    const from = active.findIndex((field) => field.id === fieldId);
+    const field = schema.find((candidate) => candidate.id === fieldId);
+    if (!field || field.deletedFromForm || isRequiredField(field)) return;
+    const isMain = customFieldPlacement(field) === "main";
+    const group = isMain ? activeMainFields() : activeDetailFields();
+    const from = group.findIndex((candidate) => candidate.id === fieldId);
     const to = from + offset;
-    if (from < 0 || to < 0 || to >= active.length) return;
-    [active[from], active[to]] = [active[to], active[from]];
-    const inactive = schema.filter((field) => field.deletedFromForm);
-    await persistManagedSchema([...active, ...inactive]);
+    if (from < 0 || to < 0 || to >= group.length) return;
+    [group[from], group[to]] = [group[to], group[from]];
+    const next = isMain ? schemaWithGroups(group) : schemaWithGroups(undefined, group);
+    await persistManagedSchema(next);
   }
 
   async function reorderFields(draggedId, targetId) {
-    const active = schema.filter((field) => !field.deletedFromForm);
-    const from = active.findIndex((field) => field.id === draggedId);
-    const to = active.findIndex((field) => field.id === targetId);
+    const dragged = schema.find((candidate) => candidate.id === draggedId);
+    const target = schema.find((candidate) => candidate.id === targetId);
+    if (!dragged || !target || dragged.deletedFromForm || target.deletedFromForm ||
+        isRequiredField(dragged) || isRequiredField(target)) return;
+    if (customFieldPlacement(dragged) !== customFieldPlacement(target)) return;
+    const isMain = customFieldPlacement(dragged) === "main";
+    const group = [...(isMain ? activeMainFields() : activeDetailFields())];
+    const from = group.findIndex((candidate) => candidate.id === draggedId);
+    const to = group.findIndex((candidate) => candidate.id === targetId);
     if (from < 0 || to < 0) return;
-    const [field] = active.splice(from, 1);
-    active.splice(to, 0, field);
-    await persistManagedSchema([...active, ...schema.filter((candidate) => candidate.deletedFromForm)]);
+    const [field] = group.splice(from, 1);
+    group.splice(to, 0, field);
+    const next = isMain ? schemaWithGroups(group) : schemaWithGroups(undefined, group);
+    await persistManagedSchema(next);
+  }
+
+  async function setFieldPlacement(fieldId, placement) {
+    const field = schema.find((candidate) => candidate.id === fieldId);
+    if (!field || field.deletedFromForm || isRequiredField(field)) return;
+    const nextPlacement = placement === "main" ? "main" : "details";
+    if (customFieldPlacement(field) === nextPlacement) return;
+    const updated = { ...field, placement: nextPlacement };
+    const main = activeMainFields().filter((candidate) => candidate.id !== fieldId);
+    const details = activeDetailFields().filter((candidate) => candidate.id !== fieldId);
+    if (nextPlacement === "main") main.push(updated);
+    else details.push(updated);
+    await persistManagedSchema(schemaWithGroups(main, details));
   }
 
   async function restoreField(fieldId) {
@@ -2289,19 +2589,34 @@ const JOURNAL_ENTITY_MAP = {
       max.addEventListener("change", renderLabels);
       renderLabels();
       elements.fieldTypeOptions.append(range, labels);
-      return;
-    }
-    if (type === "text") {
-      const label = document.createElement("label");
-      label.className = "field";
-      label.textContent = "Default size";
+    } else if (type === "text") {
+      const sizeLabel = document.createElement("label");
+      sizeLabel.className = "field";
+      sizeLabel.textContent = "Default size";
       const size = document.createElement("select");
       size.id = "text-size";
       size.innerHTML = '<option value="small">Small</option><option value="big">Big</option>';
       size.value = field?.size || "small";
-      label.append(size);
-      elements.fieldTypeOptions.append(label);
+      sizeLabel.append(size);
+      const styleLabel = document.createElement("label");
+      styleLabel.className = "field";
+      styleLabel.textContent = "Text style";
+      const style = document.createElement("select");
+      style.id = "text-style";
+      style.innerHTML = '<option value="plain">Plain text</option><option value="journal">Same as Journal (rich text)</option>';
+      style.value = field?.textStyle === "journal" ? "journal" : "plain";
+      styleLabel.append(style);
+      elements.fieldTypeOptions.append(sizeLabel, styleLabel);
     }
+    const placementLabel = document.createElement("label");
+    placementLabel.className = "field";
+    placementLabel.textContent = "Show field";
+    const placement = document.createElement("select");
+    placement.id = "field-placement";
+    placement.innerHTML = '<option value="details">Inside More details</option><option value="main">Outside More details</option>';
+    placement.value = customFieldPlacement(field);
+    placementLabel.append(placement);
+    elements.fieldTypeOptions.append(placementLabel);
   }
 
   function openFieldEditor(field = null) {
@@ -2313,7 +2628,9 @@ const JOURNAL_ENTITY_MAP = {
       max: 9,
       labels: Array.from({ length: 10 }, (_, index) => String(index)),
       options: [],
-      size: "small"
+      size: "small",
+      placement: "details",
+      textStyle: "plain"
     };
     elements.fieldEditor.reset();
     elements.fieldEditor.hidden = false;
@@ -2357,6 +2674,10 @@ const JOURNAL_ENTITY_MAP = {
       field.labels = [...elements.fieldTypeOptions.querySelectorAll("[data-scale-label]")].map((input) => input.value.trim() || input.dataset.scaleLabel);
     } else if (type === "text") {
       field.size = elements.fieldTypeOptions.querySelector("#text-size").value;
+      field.textStyle = elements.fieldTypeOptions.querySelector("#text-style")?.value === "journal" ? "journal" : "plain";
+    }
+    if (type !== "mood") {
+      field.placement = elements.fieldTypeOptions.querySelector("#field-placement")?.value === "main" ? "main" : "details";
     }
     if (!field.title) throw new Error("Enter a title or question for this field.");
     return field;
@@ -2373,8 +2694,18 @@ const JOURNAL_ENTITY_MAP = {
       const field = readFieldEditorValue();
       const next = [...schema];
       const index = next.findIndex((candidate) => candidate.id === field.id);
-      if (index >= 0) next[index] = { ...field, deletedFromForm: next[index].deletedFromForm };
-      else next.push(field);
+      if (index >= 0) {
+        const existing = next[index];
+        const placementChanged = !isRequiredField(existing) && !isRequiredField(field) &&
+          customFieldPlacement(existing) !== customFieldPlacement(field);
+        next[index] = { ...field, deletedFromForm: existing.deletedFromForm };
+        if (placementChanged) {
+          const [updated] = next.splice(index, 1);
+          next.push(updated);
+        }
+      } else {
+        next.push(field);
+      }
       if (await persistManagedSchema(next)) closeFieldEditor();
     } catch (error) {
       elements.fieldManagerStatus.textContent = error.message;
@@ -2406,6 +2737,7 @@ const JOURNAL_ENTITY_MAP = {
     elements.shiftEntryStatus.textContent = "";
     elements.shiftEntryStatus.hidden = true;
     elements.confirmShiftStatus.textContent = "";
+    elements.mainFields.replaceChildren();
     elements.dailyFields.replaceChildren();
     elements.journalEditor.innerHTML = "";
     elements.journalEditor.classList.remove("is-expanded");
@@ -3009,7 +3341,7 @@ const JOURNAL_ENTITY_MAP = {
       elements.journalResizeButton.textContent = expanded ? "Reduce" : "Expand";
       elements.journalEditor.classList.toggle("is-expanded", expanded);
     });
-    document.addEventListener("selectionchange", updateJournalToolbarState);
+    document.addEventListener("selectionchange", updateAllRichToolbarStates);
     elements.entryForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       const activeMood = moodField();
@@ -3025,6 +3357,14 @@ const JOURNAL_ENTITY_MAP = {
         if (field.type === "journal") {
           const journal = sanitizeJournalHtml(elements.journalEditor.innerHTML);
           if (journalHasContent(journal)) record[field.id] = journal;
+          continue;
+        }
+        if (field.type === "text" && field.textStyle === "journal") {
+          const fieldRoot = [...elements.entryForm.querySelectorAll(".rich-text-field")]
+            .find((node) => node.dataset.fieldId === field.id);
+          const editor = fieldRoot?.querySelector(".journal-editor");
+          const rich = sanitizeJournalHtml(editor?.innerHTML || "");
+          if (journalHasContent(rich)) record[field.id] = rich;
           continue;
         }
         const value = formData.get(field.id);
@@ -3174,7 +3514,7 @@ const JOURNAL_ENTITY_MAP = {
     elements.fieldManagerDialog.addEventListener("close", closeFieldEditor);
     elements.addFieldButton.addEventListener("click", () => openFieldEditor());
     elements.fieldType.addEventListener("change", () => {
-      fieldEditorDraft = { type: elements.fieldType.value, min: 0, max: 9, labels: Array.from({ length: 10 }, (_, index) => String(index)), options: [], size: "small" };
+      fieldEditorDraft = { type: elements.fieldType.value, min: 0, max: 9, labels: Array.from({ length: 10 }, (_, index) => String(index)), options: [], size: "small", placement: "details", textStyle: "plain" };
       renderFieldTypeOptions();
     });
     elements.fieldEditor.addEventListener("submit", saveFieldEditor);
