@@ -1238,7 +1238,8 @@ const JOURNAL_ENTITY_MAP = {
     card.hidden = !field || field.deletedFromForm;
     if (!field || field.deletedFromForm) return;
     document.querySelector("#mood-label").textContent = field.title;
-    for (const mood of field.options) {
+    const options = [...field.options].sort((a, b) => b.value - a.value);
+    for (const mood of options) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "mood-choice";
@@ -1618,7 +1619,7 @@ const JOURNAL_ENTITY_MAP = {
 
   function renderLegend() {
     elements.moodLegend.replaceChildren();
-    for (const mood of [...(moodField()?.options || [])].sort((a, b) => a.value - b.value)) {
+    for (const mood of [...(moodField()?.options || [])].sort((a, b) => b.value - a.value)) {
       const item = document.createElement("span");
       item.className = "legend-item";
       const swatch = document.createElement("span");
