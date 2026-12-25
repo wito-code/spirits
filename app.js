@@ -12,6 +12,7 @@ const PIN_LENGTH = 4;
 const DEVICE_PIN_VERSION = 2;
 const JOURNAL_FIELD_ID = "journal";
 const JOURNAL_FIELD_TITLE = "Journal";
+const SLEEP_FIELD_ID = "sleep";
 const JOURNAL_ENTITY_MAP = {
   amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: "\u00a0",
   mdash: "\u2014", ndash: "\u2013", hellip: "\u2026", bull: "\u2022", middot: "\u00b7",
@@ -275,6 +276,10 @@ const JOURNAL_ENTITY_MAP = {
     return field?.type === "mood" || field?.type === "journal";
   }
 
+  function isProtectedField(field) {
+    return isRequiredField(field) || field?.id === SLEEP_FIELD_ID;
+  }
+
   function customFieldPlacement(field) {
     return field?.placement === "main" ? "main" : "details";
   }
@@ -445,12 +450,13 @@ const JOURNAL_ENTITY_MAP = {
         !["mood", "scale", "yesno", "text", "journal"].includes(candidate.type) ||
         typeof candidate.title !== "string" || !candidate.title.trim()) return null;
     if ((candidate.type === "journal" && candidate.id !== JOURNAL_FIELD_ID) ||
-        (candidate.id === JOURNAL_FIELD_ID && candidate.type !== "journal")) return null;
+        (candidate.id === JOURNAL_FIELD_ID && candidate.type !== "journal") ||
+        (candidate.id === SLEEP_FIELD_ID && candidate.type !== "scale")) return null;
     const field = {
       id: candidate.id,
       type: candidate.type,
       title: candidate.title.trim().slice(0, 80),
-      deletedFromForm: candidate.deletedFromForm === true
+      deletedFromForm: candidate.id === SLEEP_FIELD_ID ? false : candidate.deletedFromForm === true
     };
     if (field.type === "mood") {
       if (!Array.isArray(candidate.options)) return null;
@@ -496,6 +502,14 @@ const JOURNAL_ENTITY_MAP = {
     return fields;
   }
 
+  function ensureSleepField(fields, ids = new Set(fields.map((field) => field.id))) {
+    if (fields.some((field) => field.id === SLEEP_FIELD_ID)) return fields;
+    const base = DEFAULT_SCHEMA.find((field) => field.id === SLEEP_FIELD_ID);
+    const restored = normalizeSchemaField(base, ids);
+    if (restored) fields.push(restored);
+    return fields;
+  }
+
   function normalizeSchema(input) {
     if (!Array.isArray(input) || input.length === 0) return defaultSchema();
     const ids = new Set();
@@ -507,7 +521,7 @@ const JOURNAL_ENTITY_MAP = {
       normalized.push(field);
     }
     if (normalized.length !== input.length) throw new Error("The encrypted field schema is invalid; no schema was changed.");
-    return ensureJournalField(normalized);
+    return ensureSleepField(ensureJournalField(normalized), ids);
   }
 
   function legacySchemaFields(input) {
@@ -574,7 +588,7 @@ const JOURNAL_ENTITY_MAP = {
       const mood = DEFAULT_SCHEMA.find((field) => field.type === "mood");
       normalized.unshift(structuredClone(mood));
     }
-    return { schema: ensureJournalField(normalized), droppedInvalid };
+    return { schema: ensureSleepField(ensureJournalField(normalized), ids), droppedInvalid };
   }
 
   function migrateRecord(source) {
@@ -1898,7 +1912,7 @@ const JOURNAL_ENTITY_MAP = {
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.value = field.id;
-      checkbox.checked = ["mood", "master", "sleep"].includes(field.id);
+      checkbox.checked = field.type === "mood";
       checkbox.addEventListener("change", renderAnalysis);
       const text = document.createElement("span");
       text.textContent = field.title;
@@ -2143,6 +2157,8 @@ const JOURNAL_ENTITY_MAP = {
     if (field.type === "text" && field.textStyle === "journal") label += " · Journal style";
     if (isRequiredField(field)) {
       label += field.type === "mood" ? " · Required · Always first" : " · Required · Always second";
+    } else if (field.id === SLEEP_FIELD_ID) {
+      label += " · Protected · Average sleep";
     }
     return label;
   }
@@ -2240,7 +2256,7 @@ const JOURNAL_ENTITY_MAP = {
         ));
         actions.append(placement);
       }
-      if (canDelete) {
+      if (canDelete && !isProtectedField(field)) {
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "button button-outline manager-action-button";
@@ -2371,11 +2387,15 @@ const JOURNAL_ENTITY_MAP = {
     ));
   }
 
+  function protectedFieldMessage(field) {
+    if (field?.type === "journal") return "The Journal field is required and cannot be removed.";
+    if (field?.type === "mood") return "The mood field is required and cannot be removed.";
+    return "The sleep field is protected so average-sleep stats stay available.";
+  }
+
   function openFieldDeleteDialog(field) {
-    if (isRequiredField(field)) {
-      elements.fieldManagerStatus.textContent = field.type === "journal"
-        ? "The Journal field is required and cannot be removed."
-        : "The mood field is required and cannot be removed.";
+    if (isProtectedField(field)) {
+      elements.fieldManagerStatus.textContent = protectedFieldMessage(field);
       elements.fieldManagerStatus.dataset.error = "true";
       return;
     }
@@ -3441,12 +3461,10 @@ const JOURNAL_ENTITY_MAP = {
     elements.confirmFieldDeleteButton.addEventListener("click", async () => {
       const field = schema.find((candidate) => candidate.id === pendingFieldDeleteId);
       if (!field) return;
-      if (isRequiredField(field)) {
+      if (isProtectedField(field)) {
         elements.confirmFieldDeleteDialog.close();
         pendingFieldDeleteId = null;
-        elements.fieldManagerStatus.textContent = field.type === "journal"
-          ? "The Journal field is required and cannot be removed."
-          : "The mood field is required and cannot be removed.";
+        elements.fieldManagerStatus.textContent = protectedFieldMessage(field);
         elements.fieldManagerStatus.dataset.error = "true";
         return;
       }

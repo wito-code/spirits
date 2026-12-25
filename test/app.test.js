@@ -24,6 +24,8 @@ function loadApp(mockSupabaseClient = null) {
     normalizeSchema,
     recoverSchema,
     organizeSchema,
+    isProtectedField,
+    protectedFieldMessage,
     customFieldPlacement,
     activeMainFields,
     activeDetailFields,
@@ -208,7 +210,7 @@ test("normalizeSchema preserves valid fields, clones defaults, and remaps legacy
     { id: "note", type: "text", title: "Note", size: "big" },
     { id: "ok", type: "yesno", title: "Okay?" }
   ]);
-  assert.equal(normalized.length, 5);
+  assert.equal(normalized.length, 6);
   assert.equal(normalized[0].title, "Feelings");
   assert.equal(normalized[0].deletedFromForm, true);
   assert.equal(normalized[0].options[0].label, "Low");
@@ -225,6 +227,10 @@ test("normalizeSchema preserves valid fields, clones defaults, and remaps legacy
   assert.equal(normalized[3].placement, "details");
   assert.equal(normalized[4].deletedFromForm, false);
   assert.equal(normalized[4].placement, "details");
+  assert.equal(normalized[5].id, "sleep");
+  assert.equal(normalized[5].type, "scale");
+  assert.equal(normalized[5].deletedFromForm, false);
+  assert.equal(normalized[5].placement, "details");
 
   const retiredJournal = app.normalizeSchema([
     {
@@ -263,7 +269,7 @@ test("recoverSchema salvages malformed and legacy schemas without blocking unloc
     { id: "note", type: "text", title: "Note" }
   ]);
   assert.equal(malformed.droppedInvalid, true);
-  assert.deepEqual(toPlain(malformed.schema.map((field) => field.id)), ["mood", "journal", "dup", "note"]);
+  assert.deepEqual(toPlain(malformed.schema.map((field) => field.id)), ["mood", "journal", "dup", "note", "sleep"]);
   assert.equal(malformed.schema[1].type, "journal");
 
   const legacy = app.recoverSchema({
@@ -276,7 +282,7 @@ test("recoverSchema salvages malformed and legacy schemas without blocking unloc
   });
   assert.equal(legacy.droppedInvalid, false);
   assert.deepEqual(toPlain(legacy.schema.map((field) => field.id)), [
-    "mood", "journal", "work-intensity", "daily-comment", "second-chakra-struggle"
+    "mood", "journal", "work-intensity", "daily-comment", "second-chakra-struggle", "sleep"
   ]);
   assert.deepEqual(toPlain(legacy.schema[2].labels), ["Light", "2", "3", "4", "Heavy"]);
   assert.equal(legacy.schema[3].size, "big");
@@ -340,11 +346,43 @@ test("schema placement and text style keep outside fields before details after J
 
   const organized = app.organizeSchema(schema);
   assert.deepEqual(toPlain(organized.map((field) => field.id)), [
-    "mood", "journal", "main-a", "main-b", "detail-a", "detail-b"
+    "mood", "journal", "main-a", "main-b", "detail-a", "detail-b", "sleep"
   ]);
   app.setState({ schema });
   assert.deepEqual(toPlain(app.activeMainFields().map((field) => field.id)), ["main-a", "main-b"]);
-  assert.deepEqual(toPlain(app.activeDetailFields().map((field) => field.id)), ["detail-a", "detail-b"]);
+  assert.deepEqual(toPlain(app.activeDetailFields().map((field) => field.id)), ["detail-a", "detail-b", "sleep"]);
+});
+
+test("sleep field is protected and restored when missing or retired", () => {
+  const app = loadApp();
+  const withRetiredSleep = app.normalizeSchema([
+    {
+      id: "mood",
+      type: "mood",
+      title: "Mood",
+      options: [{ value: 1, label: "Calm", color: "#6B342E" }]
+    },
+    { id: "sleep", type: "scale", title: "Rest", min: 0, max: 9, labels: Array.from({ length: 10 }, (_, index) => `${index}h`), deletedFromForm: true }
+  ]);
+  assert.equal(withRetiredSleep.find((field) => field.id === "sleep").deletedFromForm, false);
+  assert.equal(withRetiredSleep.find((field) => field.id === "sleep").title, "Rest");
+
+  const missing = app.recoverSchema([
+    {
+      id: "mood",
+      type: "mood",
+      title: "Mood",
+      options: [{ value: 1, label: "Calm", color: "#6B342E" }]
+    },
+    { id: "journal", type: "journal", title: "Journal" }
+  ]);
+  const restored = missing.schema.find((field) => field.id === "sleep");
+  assert.equal(restored.type, "scale");
+  assert.equal(restored.title, "Hours of sleep");
+  assert.equal(restored.deletedFromForm, false);
+  assert.equal(app.isProtectedField(restored), true);
+  assert.equal(app.isProtectedField({ id: "custom", type: "scale" }), false);
+  assert.match(app.protectedFieldMessage(restored), /average-sleep/);
 });
 
 test("journal-style text fields sanitize and strip empty rich text on migration", () => {
