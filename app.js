@@ -1193,6 +1193,7 @@ const JOURNAL_ENTITY_MAP = {
     renderMetricOptions();
     renderMainFields(savedRecord);
     renderDailyFields(savedRecord);
+    syncDetailsCard();
     renderHome();
     renderData();
     renderAnalysis();
@@ -1630,6 +1631,14 @@ const JOURNAL_ENTITY_MAP = {
     updateJournalToolbarState();
   }
 
+  function syncDetailsCard({ expand = false } = {}) {
+    const hasDetails = activeDetailFields().length > 0;
+    const wasVisible = !elements.detailsCard.hidden;
+    if (hasDetails && (!wasVisible || expand)) elements.detailsCard.open = true;
+    elements.detailsCard.hidden = !hasDetails;
+    if (!hasDetails) elements.detailsCard.open = false;
+  }
+
   function populateForm(date) {
     const key = localDateKey(date);
     const saved = entries[key];
@@ -1643,7 +1652,7 @@ const JOURNAL_ENTITY_MAP = {
     renderMainFields(saved || {});
     renderDailyFields(saved || {});
     renderJournalField(saved || {});
-    elements.detailsCard.open = activeDetailFields().length > 0;
+    syncDetailsCard({ expand: true });
     renderMoodOptions();
   }
 

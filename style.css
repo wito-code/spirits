@@ -704,7 +704,6 @@ h1, h2, h3, .today-number, .period-control strong, .analysis-record-group h3,
 .main-field-card .main-field-heading { margin-bottom: 14px; }
 .main-field-card .main-field-heading h2 { margin-top: 4px; }
 .field-grid:empty { display: none; }
-.field-grid:empty + .modify-fields-button { margin-top: 0; }
 .field-manager-section { display: grid; gap: 8px; }
 .field-manager-section + .field-manager-section { margin-top: 8px; }
 .field-manager-section-title {

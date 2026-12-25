@@ -374,6 +374,14 @@ test("journal-style text fields sanitize and strip empty rich text on migration"
   assert.equal(app.migrateRecord({ note: "<div><br></div>" }).note, undefined);
 });
 
+test("field manager entry point stays outside the collapsible details card", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const details = html.match(/<details[^>]*id="details-card"[\s\S]*?<\/details>/)?.[0] || "";
+  assert.ok(details);
+  assert.doesNotMatch(details, /id="modify-fields-button"/);
+  assert.match(html, /<\/details>\s*<button[^>]*id="modify-fields-button"/);
+});
+
 test("journal rich text sanitizes formatting and preserves spaces and blank lines", () => {
   const app = loadApp();
   assert.equal(app.sanitizeJournalHtml(""), "");
