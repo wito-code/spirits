@@ -222,7 +222,7 @@ test("normalizeSchema preserves valid fields, clones defaults, and remaps legacy
     id: "rest", type: "scale", title: "Rest", deletedFromForm: false,
     min: 0, max: 2, labels: ["None", "Some", "Lots"], placement: "details"
   });
-  assert.equal(normalized[3].size, "big");
+  assert.equal(normalized[3].size, 6);
   assert.equal(normalized[3].textStyle, "plain");
   assert.equal(normalized[3].placement, "details");
   assert.equal(normalized[4].deletedFromForm, false);
@@ -285,7 +285,7 @@ test("recoverSchema salvages malformed and legacy schemas without blocking unloc
     "mood", "journal", "work-intensity", "daily-comment", "second-chakra-struggle", "sleep"
   ]);
   assert.deepEqual(toPlain(legacy.schema[2].labels), ["Light", "2", "3", "4", "Heavy"]);
-  assert.equal(legacy.schema[3].size, "big");
+  assert.equal(legacy.schema[3].size, 6);
 
   const unknownShape = app.recoverSchema({ unexpected: true });
   assert.equal(unknownShape.droppedInvalid, true);
@@ -383,6 +383,37 @@ test("sleep field is protected and restored when missing or retired", () => {
   assert.equal(app.isProtectedField(restored), true);
   assert.equal(app.isProtectedField({ id: "custom", type: "scale" }), false);
   assert.match(app.protectedFieldMessage(restored), /average-sleep/);
+});
+
+test("text field lines normalize from numeric and legacy sizes while styles persist", () => {
+  const app = loadApp();
+  const schema = app.normalizeSchema([
+    {
+      id: "mood",
+      type: "mood",
+      title: "Mood",
+      options: [{ value: 1, label: "Calm", color: "#6B342E" }]
+    },
+    { id: "journal", type: "journal", title: "Journal" },
+    { id: "legacy-small", type: "text", title: "Small", size: "small" },
+    { id: "legacy-big", type: "text", title: "Big", size: "big" },
+    { id: "plain-lines", type: "text", title: "Lines", size: 9 },
+    { id: "new-default", type: "text", title: "Default" },
+    { id: "clamped-low", type: "text", title: "Low", size: 1 },
+    { id: "clamped-high", type: "text", title: "High", size: 99 },
+    { id: "rich", type: "text", title: "Rich", size: 6, textStyle: "journal" }
+  ]);
+  const byId = Object.fromEntries(schema.map((field) => [field.id, field]));
+  assert.equal(byId["legacy-small"].size, 3);
+  assert.equal(byId["legacy-small"].textStyle, "plain");
+  assert.equal(byId["legacy-big"].size, 6);
+  assert.equal(byId["plain-lines"].size, 9);
+  assert.equal(byId["plain-lines"].textStyle, "plain");
+  assert.equal(byId["new-default"].size, 4);
+  assert.equal(byId["clamped-low"].size, 2);
+  assert.equal(byId["clamped-high"].size, 12);
+  assert.equal(byId.rich.size, 6);
+  assert.equal(byId.rich.textStyle, "journal");
 });
 
 test("journal-style text fields sanitize and strip empty rich text on migration", () => {

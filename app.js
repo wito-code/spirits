@@ -13,6 +13,10 @@ const DEVICE_PIN_VERSION = 2;
 const JOURNAL_FIELD_ID = "journal";
 const JOURNAL_FIELD_TITLE = "Journal";
 const SLEEP_FIELD_ID = "sleep";
+const MIN_TEXT_LINES = 2;
+const MAX_TEXT_LINES = 12;
+const DEFAULT_TEXT_LINES = 4;
+const EXPANDED_TEXT_LINES = 16;
 const JOURNAL_ENTITY_MAP = {
   amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: "\u00a0",
   mdash: "\u2014", ndash: "\u2013", hellip: "\u2026", bull: "\u2022", middot: "\u00b7",
@@ -443,6 +447,15 @@ const JOURNAL_ENTITY_MAP = {
     return normalizeSchema(DEFAULT_SCHEMA);
   }
 
+  function normalizeTextSize(value) {
+    if (value === "small") return 3;
+    if (value === "big") return 6;
+    if (typeof value === "number" && Number.isFinite(value)) {
+      return Math.min(MAX_TEXT_LINES, Math.max(MIN_TEXT_LINES, Math.round(value)));
+    }
+    return DEFAULT_TEXT_LINES;
+  }
+
   function normalizeSchemaField(candidate, ids) {
     if (!candidate || typeof candidate !== "object" || Array.isArray(candidate) ||
         typeof candidate.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(candidate.id) ||
@@ -482,7 +495,7 @@ const JOURNAL_ENTITY_MAP = {
       field.max = candidate.max;
       field.labels = candidate.labels.map((label) => String(label).trim().slice(0, 48));
     } else if (field.type === "text") {
-      field.size = candidate.size === "big" ? "big" : "small";
+      field.size = normalizeTextSize(candidate.size);
       field.textStyle = candidate.textStyle === "journal" ? "journal" : "plain";
     } else if (field.type === "journal") {
       field.title = JOURNAL_FIELD_TITLE;
@@ -1357,7 +1370,8 @@ const JOURNAL_ENTITY_MAP = {
     if (ariaLabelledBy) editor.setAttribute("aria-labelledby", ariaLabelledBy);
     editor.dataset.placeholder = "Write a note…";
     editor.dataset.fieldId = field.id;
-    editor.dataset.size = field.size === "big" ? "big" : "small";
+    const lines = normalizeTextSize(field.size);
+    editor.style.setProperty("--journal-min-lines", String(lines));
     editor.setAttribute("spellcheck", "true");
     editor.innerHTML = sanitizeJournalHtml(typeof saved[field.id] === "string" ? saved[field.id] : "");
     page.append(editor);
@@ -1410,6 +1424,7 @@ const JOURNAL_ENTITY_MAP = {
       resizeButton.setAttribute("aria-expanded", String(expanded));
       resizeButton.textContent = expanded ? "Reduce" : "Expand";
       editor.classList.toggle("is-expanded", expanded);
+      editor.style.setProperty("--journal-min-lines", String(expanded ? EXPANDED_TEXT_LINES : lines));
     });
     setRichTextEmptyState(editor);
     updateRichToolbarState(editor, boldButton, italicButton);
@@ -1488,27 +1503,26 @@ const JOURNAL_ENTITY_MAP = {
     } else if (isRichText) {
       appendRichTextComposer(wrapper, field, saved, labelId);
     } else if (field.type === "text") {
+      const lines = normalizeTextSize(field.size);
       const textarea = document.createElement("textarea");
       textarea.name = field.id;
       textarea.maxLength = 4000;
-      textarea.rows = field.size === "big" ? 6 : 3;
+      textarea.rows = lines;
       textarea.placeholder = "Write a note…";
       textarea.value = saved[field.id] || "";
       wrapper.append(labelControl(textarea));
-      if (field.size === "big") {
-        const expand = document.createElement("button");
-        expand.type = "button";
-        expand.className = "text-button expand-text";
-        expand.textContent = "Expand";
-        expand.setAttribute("aria-expanded", "false");
-        expand.addEventListener("click", () => {
-          const expanded = expand.getAttribute("aria-expanded") !== "true";
-          expand.setAttribute("aria-expanded", String(expanded));
-          expand.textContent = expanded ? "Reduce" : "Expand";
-          textarea.rows = expanded ? 16 : 6;
-        });
-        wrapper.append(expand);
-      }
+      const expand = document.createElement("button");
+      expand.type = "button";
+      expand.className = "text-button expand-text";
+      expand.textContent = "Expand";
+      expand.setAttribute("aria-expanded", "false");
+      expand.addEventListener("click", () => {
+        const expanded = expand.getAttribute("aria-expanded") !== "true";
+        expand.setAttribute("aria-expanded", String(expanded));
+        expand.textContent = expanded ? "Reduce" : "Expand";
+        textarea.rows = expanded ? EXPANDED_TEXT_LINES : lines;
+      });
+      wrapper.append(expand);
     }
     return wrapper;
   }
@@ -2531,21 +2545,33 @@ const JOURNAL_ENTITY_MAP = {
     } else if (type === "text") {
       const sizeLabel = document.createElement("label");
       sizeLabel.className = "field";
-      sizeLabel.textContent = "Default size";
-      const size = document.createElement("select");
+      sizeLabel.textContent = "Default lines";
+      const size = document.createElement("input");
       size.id = "text-size";
-      size.innerHTML = '<option value="small">Small</option><option value="big">Big</option>';
-      size.value = field?.size || "small";
+      size.type = "number";
+      size.min = String(MIN_TEXT_LINES);
+      size.max = String(MAX_TEXT_LINES);
+      size.step = "1";
+      size.inputMode = "numeric";
+      size.required = true;
+      size.value = String(normalizeTextSize(field?.size));
       sizeLabel.append(size);
-      const styleLabel = document.createElement("label");
-      styleLabel.className = "field";
-      styleLabel.textContent = "Text style";
-      const style = document.createElement("select");
-      style.id = "text-style";
-      style.innerHTML = '<option value="plain">Plain text</option><option value="journal">Same as Journal (rich text)</option>';
-      style.value = field?.textStyle === "journal" ? "journal" : "plain";
-      styleLabel.append(style);
-      elements.fieldTypeOptions.append(sizeLabel, styleLabel);
+      if (editingFieldId) {
+        const styleNote = document.createElement("p");
+        styleNote.className = "field-lock-note";
+        styleNote.textContent = `Text style: ${field?.textStyle === "journal" ? "Same as Journal (rich text)" : "Plain text"} · Fixed after creation`;
+        elements.fieldTypeOptions.append(sizeLabel, styleNote);
+      } else {
+        const styleLabel = document.createElement("label");
+        styleLabel.className = "field";
+        styleLabel.textContent = "Text style · Cannot be changed later";
+        const style = document.createElement("select");
+        style.id = "text-style";
+        style.innerHTML = '<option value="plain">Plain text</option><option value="journal">Same as Journal (rich text)</option>';
+        style.value = field?.textStyle === "journal" ? "journal" : "plain";
+        styleLabel.append(style);
+        elements.fieldTypeOptions.append(sizeLabel, styleLabel);
+      }
     }
     const placementLabel = document.createElement("label");
     placementLabel.className = "field";
@@ -2567,7 +2593,7 @@ const JOURNAL_ENTITY_MAP = {
       max: 9,
       labels: Array.from({ length: 10 }, (_, index) => String(index)),
       options: [],
-      size: "small",
+      size: DEFAULT_TEXT_LINES,
       placement: "details",
       textStyle: "plain"
     };
@@ -2612,8 +2638,14 @@ const JOURNAL_ENTITY_MAP = {
       field.max = Number(elements.fieldTypeOptions.querySelector("#scale-max").value);
       field.labels = [...elements.fieldTypeOptions.querySelectorAll("[data-scale-label]")].map((input) => input.value.trim() || input.dataset.scaleLabel);
     } else if (type === "text") {
-      field.size = elements.fieldTypeOptions.querySelector("#text-size").value;
-      field.textStyle = elements.fieldTypeOptions.querySelector("#text-style")?.value === "journal" ? "journal" : "plain";
+      const lines = Number(elements.fieldTypeOptions.querySelector("#text-size").value);
+      if (!Number.isInteger(lines) || lines < MIN_TEXT_LINES || lines > MAX_TEXT_LINES) {
+        throw new Error(`Choose a default size between ${MIN_TEXT_LINES} and ${MAX_TEXT_LINES} lines.`);
+      }
+      field.size = lines;
+      field.textStyle = editingFieldId
+        ? (fieldEditorDraft?.textStyle === "journal" ? "journal" : "plain")
+        : (elements.fieldTypeOptions.querySelector("#text-style")?.value === "journal" ? "journal" : "plain");
     }
     if (type !== "mood") {
       field.placement = elements.fieldTypeOptions.querySelector("#field-placement")?.value === "main" ? "main" : "details";
@@ -2635,6 +2667,9 @@ const JOURNAL_ENTITY_MAP = {
       const index = next.findIndex((candidate) => candidate.id === field.id);
       if (index >= 0) {
         const existing = next[index];
+        if (existing.type === "text" && field.type === "text") {
+          field.textStyle = existing.textStyle === "journal" ? "journal" : "plain";
+        }
         const placementChanged = !isRequiredField(existing) && !isRequiredField(field) &&
           customFieldPlacement(existing) !== customFieldPlacement(field);
         next[index] = { ...field, deletedFromForm: existing.deletedFromForm };
@@ -3453,7 +3488,7 @@ const JOURNAL_ENTITY_MAP = {
     elements.fieldManagerDialog.addEventListener("close", closeFieldEditor);
     elements.addFieldButton.addEventListener("click", () => openFieldEditor());
     elements.fieldType.addEventListener("change", () => {
-      fieldEditorDraft = { type: elements.fieldType.value, min: 0, max: 9, labels: Array.from({ length: 10 }, (_, index) => String(index)), options: [], size: "small", placement: "details", textStyle: "plain" };
+      fieldEditorDraft = { type: elements.fieldType.value, min: 0, max: 9, labels: Array.from({ length: 10 }, (_, index) => String(index)), options: [], size: DEFAULT_TEXT_LINES, placement: "details", textStyle: "plain" };
       renderFieldTypeOptions();
     });
     elements.fieldEditor.addEventListener("submit", saveFieldEditor);

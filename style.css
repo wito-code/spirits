@@ -222,6 +222,7 @@ h1, h2, .brand, .today-number { font-family: "Manrope", "Segoe UI", sans-serif; 
 .field-editor h3 { margin: 0; font: 600 15px "Manrope", sans-serif; }
 .field-editor[hidden] { display: none; }
 .field-editor .field select, .field-editor .field input { min-height: 38px; }
+.field-lock-note { margin: 0; color: var(--muted); font-size: 12px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 17px; }
 .dialog-status { min-height: 17px; margin: 10px 0 0; color: #54724c; font-size: 11px; }
 .dialog-status[data-error="true"] { color: #a74742; }
@@ -669,10 +670,7 @@ h1, h2, h3, .today-number, .period-control strong, .analysis-record-group h3,
 }
 .journal-editor:focus { outline: none; }
 .journal-editor.is-expanded { --journal-min-lines: 16; }
-.rich-text-editor { --journal-min-lines: 5; }
-.rich-text-editor[data-size="big"] { --journal-min-lines: 7; }
-.rich-text-editor.is-expanded { --journal-min-lines: 11; }
-.rich-text-editor[data-size="big"].is-expanded { --journal-min-lines: 14; }
+.rich-text-editor { --journal-min-lines: 4; }
 .journal-editor div, .journal-editor p { min-height: var(--journal-line); margin: 0; padding: 0; }
 .journal-editor strong { font-weight: 700; }
 .journal-editor em { font-style: italic; }
@@ -736,10 +734,6 @@ h1, h2, h3, .today-number, .period-control strong, .analysis-record-group h3,
     font-size: 17px;
   }
   .journal-editor.is-expanded { --journal-min-lines: 15; }
-  .rich-text-editor { --journal-min-lines: 4; }
-  .rich-text-editor[data-size="big"] { --journal-min-lines: 6; }
-  .rich-text-editor.is-expanded { --journal-min-lines: 9; }
-  .rich-text-editor[data-size="big"].is-expanded { --journal-min-lines: 12; }
   .field-manager-summary { flex-direction: column; align-items: stretch; }
   .field-manager-actions { justify-content: flex-start; }
 }
