@@ -1665,135 +1665,45 @@ const JOURNAL_ENTITY_MAP = {
     elements.shiftEntryStatus.dataset.error = "false";
   }
 
+  async function saveShiftedEntryRow(date, destination, record) {
+    if (!record.updatedAt) throw new Error("This entry changed elsewhere. Reload your journal before shifting it.");
+    const nextRecord = { ...record, updatedAt: nextUpdatedAt(record.updatedAt) };
+    const shiftedRow = await encryptEntry(destination, nextRecord);
+    const { data: savedRow, error } = await supabaseClient
+      .from("entries")
+      .update({
+        entry_date: destination,
+        ciphertext: shiftedRow.ciphertext,
+        iv: shiftedRow.iv,
+        encryption_version: shiftedRow.encryption_version,
+        updated_at: shiftedRow.updated_at
+      })
+      .eq("user_id", currentUser.id)
+      .eq("entry_date", date)
+      .eq("updated_at", record.updatedAt)
+      .select("entry_date,updated_at")
+      .maybeSingle();
+    if (error) {
+      if (error.code === "23505") throw new Error("The previous day already has an entry.");
+      throw error;
+    }
+    if (!savedRow) {
+      throw new Error("This entry changed elsewhere. Reload your journal before shifting it.");
+    }
+    return { record: nextRecord, row: savedRow };
+  }
+
   async function shiftEntryBack(date) {
     const destination = previousDateKey(date);
     const record = entries[date];
     if (!isDailyRecord(record) || destination === SCHEMA_ENTRY_DATE || isDailyRecord(entries[destination])) {
       throw new Error("The previous day is not available for this entry.");
     }
-
-    const { data: sourceRow, error: sourceError } = await supabaseClient
-      .from("entries")
-      .select("entry_date,ciphertext,iv,encryption_version,updated_at")
-      .eq("user_id", currentUser.id)
-      .eq("entry_date", date)
-      .maybeSingle();
-    if (sourceError) throw sourceError;
-    if (!sourceRow) throw new Error("This entry is no longer available to shift.");
-    if (sourceRow.updated_at !== record.updatedAt) {
-      throw new Error("This entry changed elsewhere. Reload your journal before shifting it.");
-    }
-
-    const { data: existingDestination, error: destinationError } = await supabaseClient
-      .from("entries")
-      .select("entry_date,ciphertext,iv,encryption_version,updated_at")
-      .eq("user_id", currentUser.id)
-      .eq("entry_date", destination)
-      .maybeSingle();
-    if (destinationError) throw destinationError;
-    if (existingDestination) {
-      const rawDestination = await decryptEntry(existingDestination);
-      if (isDailyRecord(rawDestination)) {
-        if (isDailyRecord(migrateRecord(rawDestination))) {
-          throw new Error("The previous day already has an entry.");
-        }
-        throw new Error("The previous day already has stored data that cannot be overwritten.");
-      }
-    }
-
-    const nextRecord = { ...record, updatedAt: new Date().toISOString() };
-    const destinationRow = await encryptEntry(destination, nextRecord);
-    let savedDestinationRow;
-    if (existingDestination) {
-      const { data: updatedRow, error: updateError } = await supabaseClient
-        .from("entries")
-        .update({
-          ciphertext: destinationRow.ciphertext,
-          iv: destinationRow.iv,
-          encryption_version: destinationRow.encryption_version,
-          updated_at: destinationRow.updated_at
-        })
-        .eq("user_id", currentUser.id)
-        .eq("entry_date", destination)
-        .eq("ciphertext", existingDestination.ciphertext)
-        .eq("iv", existingDestination.iv)
-        .select("entry_date,updated_at")
-        .maybeSingle();
-      if (updateError) throw updateError;
-      if (!updatedRow) {
-        throw new Error("The previous day changed elsewhere. Reload your journal before shifting this entry.");
-      }
-      savedDestinationRow = updatedRow;
-    } else {
-      const { data: insertedRow, error: insertError } = await supabaseClient
-        .from("entries")
-        .insert(destinationRow)
-        .select("entry_date,updated_at")
-        .maybeSingle();
-      if (insertError) {
-        if (insertError.code === "23505") {
-          const { data: conflictRow, error: conflictError } = await supabaseClient
-            .from("entries")
-            .select("entry_date")
-            .eq("user_id", currentUser.id)
-            .eq("entry_date", destination)
-            .maybeSingle();
-          if (!conflictError && conflictRow) throw new Error("The previous day already has an entry.");
-          const detail = [insertError.message, insertError.details].filter(Boolean).join(" — ");
-          throw new Error(detail || "A database unique constraint blocked moving this entry.");
-        }
-        throw insertError;
-      }
-      if (!insertedRow) throw new Error("The entry could not be moved to the previous day.");
-      savedDestinationRow = insertedRow;
-    }
-
-    const { data: deletedRows, error: deleteError } = await supabaseClient
-      .from("entries")
-      .delete()
-      .eq("user_id", currentUser.id)
-      .eq("entry_date", date)
-      .eq("ciphertext", sourceRow.ciphertext)
-      .eq("iv", sourceRow.iv)
-      .select("entry_date");
-    if (deleteError || !Array.isArray(deletedRows) || deletedRows.length !== 1) {
-      if (existingDestination) {
-        const { data: restoredRows, error: rollbackError } = await supabaseClient
-          .from("entries")
-          .update({
-            ciphertext: existingDestination.ciphertext,
-            iv: existingDestination.iv,
-            encryption_version: existingDestination.encryption_version,
-            updated_at: existingDestination.updated_at
-          })
-          .eq("user_id", currentUser.id)
-          .eq("entry_date", destination)
-          .eq("ciphertext", destinationRow.ciphertext)
-          .eq("iv", destinationRow.iv)
-          .select("entry_date");
-        if (rollbackError || !Array.isArray(restoredRows) || restoredRows.length !== 1) {
-          throw new Error(`The original entry could not be removed, and the previous empty row could not be restored: ${rollbackError?.message || "the moved copy is still present."}`);
-        }
-      } else {
-        const { data: rolledBackRows, error: rollbackError } = await supabaseClient
-          .from("entries")
-          .delete()
-          .eq("user_id", currentUser.id)
-          .eq("entry_date", destination)
-          .eq("ciphertext", destinationRow.ciphertext)
-          .eq("iv", destinationRow.iv)
-          .select("entry_date");
-        if (rollbackError || !Array.isArray(rolledBackRows) || rolledBackRows.length !== 1) {
-          throw new Error(`The original entry could not be removed, and the moved copy could not be rolled back: ${rollbackError?.message || "the moved copy is still present."}`);
-        }
-      }
-      if (deleteError) throw deleteError;
-      throw new Error("This entry changed elsewhere and was not moved.");
-    }
+    const { record: nextRecord, row: savedRow } = await saveShiftedEntryRow(date, destination, record);
 
     delete entries[date];
     const movedRecord = migrateRecord(nextRecord);
-    movedRecord.updatedAt = savedDestinationRow.updated_at || nextRecord.updatedAt;
+    movedRecord.updatedAt = savedRow.updated_at || nextRecord.updatedAt;
     entries[destination] = movedRecord;
     renderHome();
     renderData();

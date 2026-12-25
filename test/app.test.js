@@ -35,6 +35,9 @@ function loadApp(mockSupabaseClient = null) {
     isDailyRecord,
     nextUpdatedAt,
     saveEntryRow,
+    saveShiftedEntryRow,
+    shiftEntryBack,
+    decryptEntry,
     handleAuthStateChange,
     isLegacyDevicePin,
     readStoredDevicePin,
@@ -512,6 +515,65 @@ test("saveEntryRow inserts new entries and treats duplicate keys as conflicts", 
     ),
     /changed elsewhere/
   );
+});
+
+test("saveShiftedEntryRow atomically re-dates, re-encrypts, and conditionally updates the source row", async () => {
+  const serverUpdatedAt = "2025-05-02T12:00:00.000Z";
+  const { client, calls } = createEntryClient(() => ({
+    data: { entry_date: "2025-05-01", updated_at: serverUpdatedAt },
+    error: null
+  }));
+  const app = loadApp(client);
+  app.setState({ currentUser: { id: "user-1" }, masterKey: await generateMasterKey() });
+  const loaded = { mood: 4, updatedAt: "2025-05-02T10:00:00.000Z" };
+
+  const result = await app.saveShiftedEntryRow("2025-05-02", "2025-05-01", loaded);
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].op, "update");
+  assert.equal(calls[0].patch.entry_date, "2025-05-01");
+  assert.deepEqual(calls[0].filters, [
+    ["user_id", "user-1"],
+    ["entry_date", "2025-05-02"],
+    ["updated_at", "2025-05-02T10:00:00.000Z"]
+  ]);
+  assert.ok(Date.parse(calls[0].patch.updated_at) > Date.parse("2025-05-02T10:00:00.000Z"));
+  assert.equal(result.row.updated_at, serverUpdatedAt);
+  assert.equal(result.record.mood, 4);
+  assert.equal(result.record.updatedAt, calls[0].patch.updated_at);
+
+  const decrypted = await app.decryptEntry({
+    entry_date: "2025-05-01",
+    ciphertext: calls[0].patch.ciphertext,
+    iv: calls[0].patch.iv,
+    encryption_version: calls[0].patch.encryption_version,
+    updated_at: calls[0].patch.updated_at
+  });
+  assert.equal(decrypted.mood, 4);
+});
+
+test("saveShiftedEntryRow reports an occupied previous day and stale source without follow-up calls", async () => {
+  const duplicate = createEntryClient(() => ({
+    data: null,
+    error: { code: "23505", message: "duplicate key value violates unique constraint" }
+  }));
+  const destinationApp = loadApp(duplicate.client);
+  destinationApp.setState({ currentUser: { id: "user-1" }, masterKey: await generateMasterKey() });
+  const loaded = { mood: 4, updatedAt: "2025-05-02T10:00:00.000Z" };
+  await assert.rejects(
+    () => destinationApp.saveShiftedEntryRow("2025-05-02", "2025-05-01", loaded),
+    /previous day already has an entry/
+  );
+  assert.equal(duplicate.calls.length, 1);
+
+  const stale = createEntryClient({ data: null, error: null });
+  const staleApp = loadApp(stale.client);
+  staleApp.setState({ currentUser: { id: "user-1" }, masterKey: await generateMasterKey() });
+  await assert.rejects(
+    () => staleApp.saveShiftedEntryRow("2025-05-02", "2025-05-01", loaded),
+    /changed elsewhere/
+  );
+  assert.equal(stale.calls.length, 1);
 });
 
 test("startup waits for INITIAL_SESSION before choosing the access screen", () => {
