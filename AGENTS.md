@@ -2,6 +2,13 @@
 
 Journal (repo `spirits`) is a vanilla HTML/CSS/JS encrypted mood-journal PWA (no package manager, build step, framework, or runtime dependencies). All app code lives in `app.js` (one IIFE, ~2500 lines), `index.html`, `style.css`, and `sw.js`; tests live in `test/` and use Node's built-in `node:test`. There are no source maps or generated files.
 
+## Simplicity and estimation workflow
+
+- Keep the app simple and easy to extend. Before coding a non-trivial request, reply with a rough complexity estimate (Small / Medium / Large), the main files/areas affected, and any schema, migration, crypto, auth, or offline implications. Then wait for confirmation before building if it is Medium/Large or touches those sensitive areas.
+- Flag anything that looks overcomplicated or creates new state combinations (for example, a new persisted field option that cuts across rendering, saving, migration, and field management). Suggest a simpler alternative or a reduced scope first.
+- Prefer extending existing helpers and patterns over parallel code paths. Keep changes scoped and avoid bundling unrelated refactors.
+- Trivial changes (copy, small CSS tweak, isolated bug fix) can be done directly; briefly state what changed. After any implementation, report whether actual complexity matched the estimate and what was verified.
+
 ## Dev and verification
 
 - Serve locally with any static server, e.g. `python3 -m http.server 8000`. `app.js` only registers the service worker when `location.protocol !== "file:"`, and Supabase auth needs an allowed origin.
