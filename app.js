@@ -149,7 +149,8 @@ const JOURNAL_ENTITY_MAP = {
     pinLegacyField: document.querySelector("#pin-legacy-field"),
     pinLegacyInput: document.querySelector("#pin-legacy-input"),
     pinDigitField: document.querySelector("#pin-digit-field"),
-    pinDigits: document.querySelector("#pin-digits"),
+    pinSlots: document.querySelector("#pin-slots"),
+    pinKeypad: document.querySelector("#pin-keypad"),
     pinSubmit: document.querySelector("#pin-submit"),
     pinStatus: document.querySelector("#pin-status"),
     pinUsePassword: document.querySelector("#pin-use-password"),
@@ -157,8 +158,11 @@ const JOURNAL_ENTITY_MAP = {
     pinSetupScreen: document.querySelector("#pin-setup-screen"),
     pinSetupForm: document.querySelector("#pin-setup-form"),
     pinSetupIntro: document.querySelector("#pin-setup-intro"),
-    pinCreateDigits: document.querySelector("#pin-create-digits"),
-    pinConfirmDigits: document.querySelector("#pin-confirm-digits"),
+    pinCreateField: document.querySelector("#pin-create-field"),
+    pinCreateSlots: document.querySelector("#pin-create-slots"),
+    pinConfirmField: document.querySelector("#pin-confirm-field"),
+    pinConfirmSlots: document.querySelector("#pin-confirm-slots"),
+    pinSetupKeypad: document.querySelector("#pin-setup-keypad"),
     pinSetupSubmit: document.querySelector("#pin-setup-submit"),
     pinSetupStatus: document.querySelector("#pin-setup-status"),
     recoverySetupScreen: document.querySelector("#recovery-setup-screen"),
@@ -229,6 +233,8 @@ const JOURNAL_ENTITY_MAP = {
   let unlockSubmissionInFlight = false;
   let pinSubmissionInFlight = false;
   let pinSetupInFlight = false;
+  const pinValues = { unlock: "", create: "", confirm: "" };
+  let pinSetupStage = "create";
 
   function localDateKey(date) {
     const year = date.getFullYear();
@@ -835,102 +841,117 @@ const JOURNAL_ENTITY_MAP = {
     }
   }
 
-  function pinDigitInputs(container) {
-    return container ? [...container.querySelectorAll(".pin-digit")] : [];
+  function pinSlotsFor(name) {
+    if (name === "create") return elements.pinCreateSlots;
+    if (name === "confirm") return elements.pinConfirmSlots;
+    return elements.pinSlots;
   }
 
-  function readPinDigits(container) {
-    return pinDigitInputs(container).map((input) => input.value.replace(/\D/g, "")).join("");
+  function getPinValue(name) {
+    return pinValues[name] || "";
   }
 
-  function clearPinDigits(container) {
-    pinDigitInputs(container).forEach((input) => { input.value = ""; });
+  function setPinValue(name, value) {
+    pinValues[name] = String(value || "").replace(/\D/g, "").slice(0, PIN_LENGTH);
+    const container = pinSlotsFor(name);
+    if (!container) return;
+    const length = pinValues[name].length;
+    for (const [index, slot] of [...container.querySelectorAll(".pin-slot")].entries()) {
+      slot.classList.toggle("is-filled", index < length);
+    }
+    const label = container.dataset?.pinLabel || "PIN";
+    container.setAttribute("aria-label", `${label}: ${length} of ${PIN_LENGTH} digits entered`);
   }
 
-  function focusPinDigits(container, index = 0) {
-    const inputs = pinDigitInputs(container);
-    if (!inputs.length) return;
-    const target = inputs[Math.max(0, Math.min(index, inputs.length - 1))];
-    target.focus();
-    target.select?.();
+  function applyPinKey(value, key) {
+    const current = String(value || "").replace(/\D/g, "").slice(0, PIN_LENGTH);
+    if (key === "clear") return "";
+    if (key === "backspace") return current.slice(0, -1);
+    if (/^\d$/.test(key)) return current.length < PIN_LENGTH ? current + key : current;
+    return current;
   }
 
-  function setPinDigitsDisabled(container, disabled) {
-    pinDigitInputs(container).forEach((input) => { input.disabled = disabled; });
+  function pinKeypadButtons(keypad) {
+    return keypad ? [...keypad.querySelectorAll(".pin-key")] : [];
   }
 
-  function distributePinDigits(container, startIndex, digits) {
-    const inputs = pinDigitInputs(container);
-    digits.split("").slice(0, inputs.length - startIndex).forEach((digit, offset) => {
-      inputs[startIndex + offset].value = digit;
-    });
+  function setPinKeypadDisabled(keypad, disabled) {
+    for (const button of pinKeypadButtons(keypad)) button.disabled = disabled;
+  }
+
+  function focusPinKeypad(keypad) {
+    keypad?.focus?.();
+  }
+
+  function wirePinKeypad(keypad, onKey) {
+    for (const button of pinKeypadButtons(keypad)) {
+      button.addEventListener("click", () => onKey(button.dataset.pinKey));
+    }
+  }
+
+  function setPinSetupStage(stage) {
+    pinSetupStage = stage === "confirm" ? "confirm" : "create";
+    elements.pinCreateField?.classList.toggle("is-active", pinSetupStage === "create");
+    elements.pinConfirmField?.classList.toggle("is-active", pinSetupStage === "confirm");
   }
 
   function clearPinInputs() {
-    clearPinDigits(elements.pinDigits);
-    clearPinDigits(elements.pinCreateDigits);
-    clearPinDigits(elements.pinConfirmDigits);
+    setPinValue("unlock", "");
+    setPinValue("create", "");
+    setPinValue("confirm", "");
+    setPinSetupStage("create");
     elements.pinLegacyInput.value = "";
   }
 
-  function wirePinDigits(container, onComplete, onProgress) {
-    const inputs = pinDigitInputs(container);
-    inputs.forEach((input, index) => {
-      input.addEventListener("input", () => {
-        if (input.disabled) return;
-        const digits = input.value.replace(/\D/g, "");
-        if (digits.length > 1) {
-          inputs.forEach((item, itemIndex) => {
-            if (itemIndex >= index) item.value = "";
-          });
-          distributePinDigits(container, index, digits);
-          onProgress?.();
-          if (readPinDigits(container).length === inputs.length) {
-            input.blur();
-            onComplete();
-          } else {
-            focusPinDigits(container, Math.min(index + digits.length, inputs.length - 1));
-          }
-          return;
-        }
-        input.value = digits.slice(-1);
-        if (input.value && index < inputs.length - 1) focusPinDigits(container, index + 1);
-        onProgress?.();
-        if (readPinDigits(container).length === inputs.length) {
-          input.blur();
-          onComplete();
-        }
-      });
-      input.addEventListener("keydown", (event) => {
-        if (event.key === "Backspace" && !input.value && index > 0) {
-          event.preventDefault();
-          inputs[index - 1].value = "";
-          focusPinDigits(container, index - 1);
-          onProgress?.();
-        } else if (event.key === "ArrowLeft" && index > 0) {
-          event.preventDefault();
-          focusPinDigits(container, index - 1);
-        } else if (event.key === "ArrowRight" && index < inputs.length - 1) {
-          event.preventDefault();
-          focusPinDigits(container, index + 1);
-        }
-      });
-      input.addEventListener("paste", (event) => {
-        const pasted = (event.clipboardData?.getData("text") || "").replace(/\D/g, "");
-        if (!pasted) return;
-        event.preventDefault();
-        distributePinDigits(container, 0, pasted);
-        onProgress?.();
-        const filled = readPinDigits(container);
-        if (filled.length === inputs.length) {
-          inputs[inputs.length - 1].blur();
-          onComplete();
-        } else {
-          focusPinDigits(container, filled.length);
-        }
-      });
-      input.addEventListener("focus", () => input.select?.());
-    });
+  function isEditableTarget(target) {
+    const tagName = target?.tagName;
+    return tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT" || target?.isContentEditable === true;
+  }
+
+  function activePinEntryMode() {
+    if (!elements.pinSetupScreen.hidden) return "setup";
+    if (!elements.pinScreen.hidden && !isLegacyDevicePin()) return "unlock";
+    return "";
+  }
+
+  function handlePinKeydown(event) {
+    if (event.metaKey || event.ctrlKey || event.altKey || isEditableTarget(event.target)) return;
+    const mode = activePinEntryMode();
+    if (!mode) return;
+    if ((mode === "unlock" && pinSubmissionInFlight) || (mode === "setup" && pinSetupInFlight)) return;
+    let key = "";
+    if (/^\d$/.test(event.key)) key = event.key;
+    else if (event.key === "Backspace" || event.key === "Delete") key = "backspace";
+    if (!key) return;
+    event.preventDefault();
+    if (mode === "unlock") applyUnlockPinKey(key);
+    else applySetupPinKey(key);
+  }
+
+  function applyUnlockPinKey(key) {
+    if (pinSubmissionInFlight) return;
+    const next = applyPinKey(getPinValue("unlock"), key);
+    setPinValue("unlock", next);
+    setAccessStatus(elements.pinStatus, "");
+    syncPinUnlockState();
+    if (next.length === PIN_LENGTH) void handlePinSubmit();
+  }
+
+  function applySetupPinKey(key) {
+    if (pinSetupInFlight) return;
+    if (pinSetupStage === "confirm" && key === "backspace" && !getPinValue("confirm")) {
+      setPinSetupStage("create");
+      setPinValue("create", applyPinKey(getPinValue("create"), "backspace"));
+    } else {
+      const active = pinSetupStage === "confirm" ? "confirm" : "create";
+      setPinValue(active, applyPinKey(getPinValue(active), key));
+    }
+    setAccessStatus(elements.pinSetupStatus, "");
+    if (pinSetupStage === "create" && getPinValue("create").length === PIN_LENGTH) {
+      setPinSetupStage("confirm");
+    }
+    syncPinSetupState();
+    if (pinSetupStage === "confirm" && pinSetupComplete()) void handlePinSetup();
   }
 
   function setAccessButtonBusy(button, busy) {
@@ -971,7 +992,7 @@ const JOURNAL_ENTITY_MAP = {
 
   function pinEntryComplete() {
     if (isLegacyDevicePin()) return elements.pinLegacyInput.value.trim().length > 0;
-    return readPinDigits(elements.pinDigits).length === PIN_LENGTH;
+    return getPinValue("unlock").length === PIN_LENGTH;
   }
 
   function syncPinUnlockState() {
@@ -980,8 +1001,8 @@ const JOURNAL_ENTITY_MAP = {
   }
 
   function pinSetupComplete() {
-    return readPinDigits(elements.pinCreateDigits).length === PIN_LENGTH &&
-      readPinDigits(elements.pinConfirmDigits).length === PIN_LENGTH;
+    return getPinValue("create").length === PIN_LENGTH &&
+      getPinValue("confirm").length === PIN_LENGTH;
   }
 
   function syncPinSetupState() {
@@ -991,8 +1012,7 @@ const JOURNAL_ENTITY_MAP = {
 
   function setPinUnlockBusy(busy) {
     elements.pinForm.classList.toggle("is-busy", busy);
-    elements.pinDigits.classList.toggle("is-busy", busy);
-    setPinDigitsDisabled(elements.pinDigits, busy);
+    setPinKeypadDisabled(elements.pinKeypad, busy);
     elements.pinLegacyInput.disabled = busy;
     elements.pinUsePassword.disabled = busy;
     elements.pinLockedLogout.disabled = busy;
@@ -1002,8 +1022,7 @@ const JOURNAL_ENTITY_MAP = {
 
   function setPinSetupBusy(busy) {
     elements.pinSetupForm.classList.toggle("is-busy", busy);
-    setPinDigitsDisabled(elements.pinCreateDigits, busy);
-    setPinDigitsDisabled(elements.pinConfirmDigits, busy);
+    setPinKeypadDisabled(elements.pinSetupKeypad, busy);
     setAccessButtonBusy(elements.pinSetupSubmit, busy);
     syncPinSetupState();
   }
@@ -1012,7 +1031,7 @@ const JOURNAL_ENTITY_MAP = {
     if (isLegacyDevicePin()) {
       elements.pinLegacyInput.focus();
     } else {
-      focusPinDigits(elements.pinDigits, 0);
+      focusPinKeypad(elements.pinKeypad);
     }
   }
 
@@ -1021,7 +1040,6 @@ const JOURNAL_ENTITY_MAP = {
     elements.pinLegacyField.hidden = !legacy;
     elements.pinLegacyInput.required = legacy;
     elements.pinDigitField.hidden = legacy;
-    elements.pinDigits.classList.remove("is-busy");
     elements.pinIntro.textContent = legacy
       ? "Your saved PIN uses the older format. Enter it once to unlock, then choose a new 4-digit PIN for this device."
       : "Enter your 4-digit device PIN to open your journal. If the PIN does not work, use your account password or Recovery Key instead.";
@@ -1041,15 +1059,14 @@ const JOURNAL_ENTITY_MAP = {
       : "Your 4-digit PIN is stored only on this device. It does not replace your account password or Recovery Key.";
     elements.pinSetupSubmit.dataset.idleLabel = "Save PIN and open journal";
     elements.pinSetupSubmit.dataset.busyLabel = "Saving PIN…";
-    clearPinDigits(elements.pinCreateDigits);
-    clearPinDigits(elements.pinConfirmDigits);
+    clearPinInputs();
     setAccessStatus(
       elements.pinSetupStatus,
       replacingLegacy ? "Your old PIN was accepted. Set a new 4-digit PIN to finish updating this device." : ""
     );
     showAccessScreen(elements.pinSetupScreen);
     setPinSetupBusy(false);
-    focusPinDigits(elements.pinCreateDigits, 0);
+    focusPinKeypad(elements.pinSetupKeypad);
   }
 
   async function encryptEntry(date, record) {
@@ -2933,7 +2950,7 @@ const JOURNAL_ENTITY_MAP = {
     event?.preventDefault();
     if (pinSubmissionInFlight) return;
     const legacy = isLegacyDevicePin();
-    const pin = legacy ? elements.pinLegacyInput.value.trim() : readPinDigits(elements.pinDigits);
+    const pin = legacy ? elements.pinLegacyInput.value.trim() : getPinValue("unlock");
     if (legacy) {
       if (!/^\d{6,12}$/.test(pin)) {
         setAccessStatus(elements.pinStatus, "Enter your current 6–12 digit PIN, or use your account password.", true);
@@ -2942,7 +2959,7 @@ const JOURNAL_ENTITY_MAP = {
       }
     } else if (!/^\d{4}$/.test(pin)) {
       setAccessStatus(elements.pinStatus, "Enter all 4 digits of your PIN.", true);
-      focusPinDigits(elements.pinDigits, 0);
+      focusPinKeypad(elements.pinKeypad);
       return;
     }
     pinSubmissionInFlight = true;
@@ -2967,18 +2984,20 @@ const JOURNAL_ENTITY_MAP = {
   async function handlePinSetup(event) {
     event?.preventDefault();
     if (pinSetupInFlight) return;
-    const pin = readPinDigits(elements.pinCreateDigits);
-    const confirmation = readPinDigits(elements.pinConfirmDigits);
+    const pin = getPinValue("create");
+    const confirmation = getPinValue("confirm");
     if (!/^\d{4}$/.test(pin)) {
       setAccessStatus(elements.pinSetupStatus, "Choose a 4-digit PIN.", true);
-      focusPinDigits(elements.pinCreateDigits, 0);
+      setPinSetupStage("create");
+      focusPinKeypad(elements.pinSetupKeypad);
       return;
     }
     if (pin !== confirmation) {
       setAccessStatus(elements.pinSetupStatus, "The PINs do not match. Enter the confirmation again.", true);
-      clearPinDigits(elements.pinConfirmDigits);
+      setPinValue("confirm", "");
+      setPinSetupStage("confirm");
       syncPinSetupState();
-      focusPinDigits(elements.pinConfirmDigits, 0);
+      focusPinKeypad(elements.pinSetupKeypad);
       return;
     }
     pinSetupInFlight = true;
@@ -2994,7 +3013,7 @@ const JOURNAL_ENTITY_MAP = {
     } catch (error) {
       clearPinInputs();
       setAccessStatus(elements.pinSetupStatus, `The trusted-device PIN could not be saved: ${error.message}`, true);
-      focusPinDigits(elements.pinCreateDigits, 0);
+      focusPinKeypad(elements.pinSetupKeypad);
     } finally {
       pinSetupInFlight = false;
       setPinSetupBusy(false);
@@ -3451,26 +3470,10 @@ const JOURNAL_ENTITY_MAP = {
       setAccessStatus(elements.pinStatus, "");
       syncPinUnlockState();
     });
-    wirePinDigits(elements.pinDigits, () => {
-      void handlePinSubmit();
-    }, () => {
-      setAccessStatus(elements.pinStatus, "");
-      syncPinUnlockState();
-    });
+    wirePinKeypad(elements.pinKeypad, applyUnlockPinKey);
     elements.pinSetupForm.addEventListener("submit", handlePinSetup);
-    wirePinDigits(elements.pinCreateDigits, () => {
-      if (readPinDigits(elements.pinConfirmDigits).length === PIN_LENGTH) void handlePinSetup();
-      else focusPinDigits(elements.pinConfirmDigits, 0);
-    }, () => {
-      setAccessStatus(elements.pinSetupStatus, "");
-      syncPinSetupState();
-    });
-    wirePinDigits(elements.pinConfirmDigits, () => {
-      void handlePinSetup();
-    }, () => {
-      setAccessStatus(elements.pinSetupStatus, "");
-      syncPinSetupState();
-    });
+    wirePinKeypad(elements.pinSetupKeypad, applySetupPinKey);
+    document.addEventListener("keydown", handlePinKeydown);
     elements.pinUsePassword.addEventListener("click", useAccountPassword);
     elements.pinLockedLogout.addEventListener("click", logout);
     elements.recoverySetupForm.addEventListener("submit", handleRecoverySetup);

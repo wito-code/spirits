@@ -45,6 +45,7 @@ function loadApp(mockSupabaseClient = null) {
     readStoredDevicePin,
     saveDevicePin,
     unwrapDevicePin,
+    applyPinKey,
     getElements() { return elements; },
     setLocalStorage(key, value) {
       if (value === null) localStorage.removeItem(key);
@@ -658,7 +659,9 @@ test("startup waits for INITIAL_SESSION before choosing the access screen", () =
   assert.match(html, /id="loading-screen"/);
   assert.match(html, /id="auth-screen"[^>]*\bhidden\b/);
   assert.match(html, /id="unlock-submit"/);
-  assert.match(html, /class="pin-digit"/);
+  assert.match(html, /class="pin-slots"/);
+  assert.match(html, /class="pin-keypad"/);
+  assert.doesNotMatch(html, /class="pin-digit"/);
   assert.doesNotMatch(html, /id="pin-input"/);
 
   const app = loadApp();
@@ -710,7 +713,7 @@ test("startup waits for INITIAL_SESSION before choosing the access screen", () =
   assert.equal(elements.pinScreen.hidden, true);
 });
 
-test("PIN entry masks digits and avoids password-manager suggestions", () => {
+test("PIN entry uses four dots and an in-app keypad without password fields", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
   const pinForm = html.match(/<form id="pin-form"[\s\S]*?<\/form>/)?.[0] || "";
@@ -723,21 +726,27 @@ test("PIN entry masks digits and avoids password-manager suggestions", () => {
     assert.match(form, /data-lpignore="true"/);
     assert.match(form, /data-1p-ignore="true"/);
     assert.match(form, /data-bwignore="true"/);
+    const keys = [...form.matchAll(/data-pin-key="([^"]+)"/g)].map((match) => match[1]);
+    assert.deepEqual(keys, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "clear", "0", "backspace"]);
+    assert.doesNotMatch(form, /class="pin-digit"/);
   }
-  const digits = [...pinForm.matchAll(/<input class="pin-digit"[^>]*>/g)].map((match) => match[0]);
-  assert.equal(digits.length, 4);
-  for (const tag of digits) {
-    assert.match(tag, /type="text"/);
-    assert.match(tag, /inputmode="numeric"/);
-    assert.match(tag, /autocomplete="off"/);
-    assert.match(tag, /autocorrect="off"/);
-    assert.match(tag, /autocapitalize="off"/);
-    assert.match(tag, /spellcheck="false"/);
-  }
+  assert.equal([...pinForm.matchAll(/class="pin-slot"/g)].length, 4);
+  assert.equal([...pinSetupForm.matchAll(/class="pin-slot"/g)].length, 8);
   assert.match(pinForm, /class="pin-legacy-input" type="text"[^>]*autocomplete="off"/);
-  assert.match(css, /\.pin-digit\s*\{[^}]*color:\s*transparent/s);
-  assert.match(css, /\.pin-digit:not\(:placeholder-shown\)\s*\{[^}]*radial-gradient/s);
+  assert.match(pinForm, /id="pin-legacy-input"[^>]*data-lpignore="true"/);
+  assert.match(css, /\.pin-slot\.is-filled::after\s*\{[^}]*border-radius:\s*50%/s);
+  assert.match(css, /\.pin-key\s*\{[^}]*min-height:/s);
   assert.match(css, /\.pin-legacy-input\s*\{[^}]*-webkit-text-security:\s*disc/s);
+});
+
+test("PIN key input stays four digits and supports clear and backspace", () => {
+  const app = loadApp();
+  assert.equal(app.applyPinKey("", "1"), "1");
+  assert.equal(app.applyPinKey("123", "4"), "1234");
+  assert.equal(app.applyPinKey("1234", "5"), "1234");
+  assert.equal(app.applyPinKey("1234", "backspace"), "123");
+  assert.equal(app.applyPinKey("123", "clear"), "");
+  assert.equal(app.applyPinKey("12", "x"), "12");
 });
 
 test("device PIN wraps use v2 metadata while legacy 6-digit wrappers still unlock", async () => {

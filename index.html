@@ -84,17 +84,31 @@
         <p class="eyebrow">JOURNAL LOCKED</p>
         <h1 id="pin-title">Welcome <em>back.</em></h1>
         <p class="access-intro" id="pin-intro">Enter your 4-digit device PIN to open your journal. If the PIN does not work, use your account password or Recovery Key instead.</p>
-        <form id="pin-form" class="access-form pin-form" autocomplete="off">
+        <form id="pin-form" class="access-form pin-form" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true">
           <div class="pin-field" id="pin-legacy-field" hidden>
             <label class="field"><span>Current device PIN</span><input id="pin-legacy-input" class="pin-legacy-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" required></label>
           </div>
           <div class="pin-field" id="pin-digit-field">
             <span class="pin-field-label" id="pin-digits-label">Device PIN</span>
-            <div class="pin-digits" id="pin-digits" role="group" aria-labelledby="pin-digits-label">
-              <input class="pin-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-label="PIN digit 1">
-              <input class="pin-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-label="PIN digit 2">
-              <input class="pin-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-label="PIN digit 3">
-              <input class="pin-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-label="PIN digit 4">
+            <div class="pin-slots" id="pin-slots" data-pin-label="Device PIN" role="img" aria-label="Device PIN: 0 of 4 digits entered">
+              <span class="pin-slot"></span>
+              <span class="pin-slot"></span>
+              <span class="pin-slot"></span>
+              <span class="pin-slot"></span>
+            </div>
+            <div class="pin-keypad" id="pin-keypad" role="group" aria-label="PIN keypad" tabindex="-1">
+              <button type="button" class="pin-key" data-pin-key="1">1</button>
+              <button type="button" class="pin-key" data-pin-key="2">2</button>
+              <button type="button" class="pin-key" data-pin-key="3">3</button>
+              <button type="button" class="pin-key" data-pin-key="4">4</button>
+              <button type="button" class="pin-key" data-pin-key="5">5</button>
+              <button type="button" class="pin-key" data-pin-key="6">6</button>
+              <button type="button" class="pin-key" data-pin-key="7">7</button>
+              <button type="button" class="pin-key" data-pin-key="8">8</button>
+              <button type="button" class="pin-key" data-pin-key="9">9</button>
+              <button type="button" class="pin-key pin-key-utility" data-pin-key="clear" aria-label="Clear PIN">Clear</button>
+              <button type="button" class="pin-key" data-pin-key="0">0</button>
+              <button type="button" class="pin-key pin-key-utility" data-pin-key="backspace" aria-label="Delete last digit">⌫</button>
             </div>
           </div>
           <button class="button button-primary access-submit" id="pin-submit" type="submit">Unlock journal</button>
@@ -111,23 +125,39 @@
         <p class="eyebrow">DEVICE PIN</p>
         <h1 id="pin-setup-title">Set a device <em>PIN.</em></h1>
         <p class="access-intro" id="pin-setup-intro">Your 4-digit PIN is stored only on this device. It does not replace your account password or Recovery Key.</p>
-        <form id="pin-setup-form" class="access-form pin-form" autocomplete="off">
-          <div class="pin-field">
+        <form id="pin-setup-form" class="access-form pin-form" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true">
+          <div class="pin-field is-active" id="pin-create-field">
             <span class="pin-field-label" id="pin-create-label">New 4-digit PIN</span>
-            <div class="pin-digits" id="pin-create-digits" role="group" aria-labelledby="pin-create-label">
-              <input class="pin-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-label="New PIN digit 1">
-              <input class="pin-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-label="New PIN digit 2">
-              <input class="pin-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-label="New PIN digit 3">
-              <input class="pin-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-label="New PIN digit 4">
+            <div class="pin-slots" id="pin-create-slots" data-pin-label="New 4-digit PIN" role="img" aria-label="New 4-digit PIN: 0 of 4 digits entered">
+              <span class="pin-slot"></span>
+              <span class="pin-slot"></span>
+              <span class="pin-slot"></span>
+              <span class="pin-slot"></span>
+            </div>
+          </div>
+          <div class="pin-field" id="pin-confirm-field">
+            <span class="pin-field-label" id="pin-confirm-label">Confirm PIN</span>
+            <div class="pin-slots" id="pin-confirm-slots" data-pin-label="Confirm PIN" role="img" aria-label="Confirm PIN: 0 of 4 digits entered">
+              <span class="pin-slot"></span>
+              <span class="pin-slot"></span>
+              <span class="pin-slot"></span>
+              <span class="pin-slot"></span>
             </div>
           </div>
           <div class="pin-field">
-            <span class="pin-field-label" id="pin-confirm-label">Confirm PIN</span>
-            <div class="pin-digits" id="pin-confirm-digits" role="group" aria-labelledby="pin-confirm-label">
-              <input class="pin-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-label="Confirm PIN digit 1">
-              <input class="pin-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-label="Confirm PIN digit 2">
-              <input class="pin-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-label="Confirm PIN digit 3">
-              <input class="pin-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" placeholder=" " autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" aria-label="Confirm PIN digit 4">
+            <div class="pin-keypad" id="pin-setup-keypad" role="group" aria-label="PIN keypad" tabindex="-1">
+              <button type="button" class="pin-key" data-pin-key="1">1</button>
+              <button type="button" class="pin-key" data-pin-key="2">2</button>
+              <button type="button" class="pin-key" data-pin-key="3">3</button>
+              <button type="button" class="pin-key" data-pin-key="4">4</button>
+              <button type="button" class="pin-key" data-pin-key="5">5</button>
+              <button type="button" class="pin-key" data-pin-key="6">6</button>
+              <button type="button" class="pin-key" data-pin-key="7">7</button>
+              <button type="button" class="pin-key" data-pin-key="8">8</button>
+              <button type="button" class="pin-key" data-pin-key="9">9</button>
+              <button type="button" class="pin-key pin-key-utility" data-pin-key="clear" aria-label="Clear PIN">Clear</button>
+              <button type="button" class="pin-key" data-pin-key="0">0</button>
+              <button type="button" class="pin-key pin-key-utility" data-pin-key="backspace" aria-label="Delete last digit">⌫</button>
             </div>
           </div>
           <button class="button button-primary access-submit" id="pin-setup-submit" type="submit">Save PIN and open journal</button>
