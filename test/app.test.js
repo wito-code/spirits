@@ -29,7 +29,7 @@ function loadApp(mockSupabaseClient = null) {
     customFieldPlacement,
     activeMainFields,
     activeDetailFields,
-    migrateRecord,
+    sanitizeEntryRecord,
     sanitizeJournalHtml,
     journalPlainText,
     journalHasContent,
@@ -41,7 +41,7 @@ function loadApp(mockSupabaseClient = null) {
     shiftEntryBack,
     decryptEntry,
     handleAuthStateChange,
-    isLegacyDevicePin,
+    hasDevicePin,
     readStoredDevicePin,
     saveDevicePin,
     unwrapDevicePin,
@@ -188,7 +188,7 @@ test("nextUpdatedAt always advances past the loaded version", () => {
   assert.ok(Date.parse(normal) > Date.parse("2020-01-01T00:00:00.000Z"));
 });
 
-test("normalizeSchema preserves valid fields, clones defaults, and remaps legacy colors", () => {
+test("normalizeSchema preserves valid fields, clones defaults, and normalizes colors", () => {
   const app = loadApp();
   const defaults = app.normalizeSchema(undefined);
   assert.equal(defaults.length, 9);
@@ -208,14 +208,14 @@ test("normalizeSchema preserves valid fields, clones defaults, and remaps legacy
       options: [{ value: 1, label: " Low ", color: "#642F3B" }]
     },
     { id: "rest", type: "scale", title: "Rest", min: 0, max: 2, labels: ["None", "Some", "Lots"] },
-    { id: "note", type: "text", title: "Note", size: "big" },
+    { id: "note", type: "text", title: "Note", size: 6 },
     { id: "ok", type: "yesno", title: "Okay?" }
   ]);
   assert.equal(normalized.length, 6);
   assert.equal(normalized[0].title, "Feelings");
   assert.equal(normalized[0].deletedFromForm, true);
   assert.equal(normalized[0].options[0].label, "Low");
-  assert.equal(normalized[0].options[0].color, "#6b342e");
+  assert.equal(normalized[0].options[0].color, "#642f3b");
   assert.deepEqual(toPlain(normalized[1]), {
     id: "journal", type: "journal", title: "Journal", deletedFromForm: false
   });
@@ -253,7 +253,7 @@ test("normalizeSchema preserves valid fields, clones defaults, and remaps legacy
   ]), /field schema is invalid/i);
 });
 
-test("recoverSchema salvages malformed and legacy schemas without blocking unlock", () => {
+test("recoverSchema salvages malformed schemas without blocking unlock", () => {
   const app = loadApp();
   const malformed = app.recoverSchema([
     {
@@ -273,20 +273,14 @@ test("recoverSchema salvages malformed and legacy schemas without blocking unloc
   assert.deepEqual(toPlain(malformed.schema.map((field) => field.id)), ["mood", "journal", "dup", "note", "sleep"]);
   assert.equal(malformed.schema[1].type, "journal");
 
-  const legacy = app.recoverSchema({
+  const legacyShape = app.recoverSchema({
     fields: [
-      { id: "work-intensity", title: "Work", type: "scale", min: 1, max: 5, labels: { 1: "Light", 5: "Heavy" } },
-      { id: "daily-comment", title: "Note", type: "text", size: "big" },
-      { id: "second-chakra-struggle", title: "Chakra", type: "yesno" }
-    ],
-    moodHiddenInAnalysis: false
+      { id: "work-intensity", title: "Work", type: "scale", min: 1, max: 5, labels: { 1: "Light", 5: "Heavy" } }
+    ]
   });
-  assert.equal(legacy.droppedInvalid, false);
-  assert.deepEqual(toPlain(legacy.schema.map((field) => field.id)), [
-    "mood", "journal", "work-intensity", "daily-comment", "second-chakra-struggle", "sleep"
-  ]);
-  assert.deepEqual(toPlain(legacy.schema[2].labels), ["Light", "2", "3", "4", "Heavy"]);
-  assert.equal(legacy.schema[3].size, 6);
+  assert.equal(legacyShape.droppedInvalid, true);
+  assert.equal(legacyShape.schema.length, 9);
+  assert.equal(legacyShape.schema[1].type, "journal");
 
   const unknownShape = app.recoverSchema({ unexpected: true });
   assert.equal(unknownShape.droppedInvalid, true);
@@ -297,25 +291,25 @@ test("recoverSchema salvages malformed and legacy schemas without blocking unloc
   assert.equal(empty.schema.length, 9);
 });
 
-test("migrateRecord flattens legacy values payloads into current field ids", () => {
+test("sanitizeEntryRecord keeps current fields and ignores legacy keys", () => {
   const app = loadApp();
-  const recovered = app.recoverSchema({
-    fields: [
-      { id: "work-intensity", title: "Work", type: "scale", min: 1, max: 5, labels: { 1: "Light", 5: "Heavy" } },
-      { id: "daily-comment", title: "Note", type: "text", size: "small" }
-    ]
-  }).schema;
-  app.setState({ schema: recovered });
-  const migrated = app.migrateRecord({
+  app.setState({ schema: app.normalizeSchema(undefined) });
+  const sanitized = app.sanitizeEntryRecord({
     grade: 5,
-    values: { "work-intensity": 3, "daily-comment": " keep spaces " },
+    values: { work: 3, comment: "nested" },
+    mood: 4,
+    work: 3,
+    comment: " keep spaces ",
+    legacyField: "ignored",
     updatedAt: "2025-02-03T04:05:06.000Z"
   });
-  assert.equal(migrated.mood, 5);
-  assert.equal(migrated["work-intensity"], 3);
-  assert.equal(migrated["daily-comment"], " keep spaces ");
-  assert.equal(migrated.updatedAt, "2025-02-03T04:05:06.000Z");
-  assert.equal("values" in migrated, false);
+  assert.equal(sanitized.mood, 4);
+  assert.equal(sanitized.work, 3);
+  assert.equal(sanitized.comment, " keep spaces ");
+  assert.equal(sanitized.updatedAt, "2025-02-03T04:05:06.000Z");
+  assert.equal("grade" in sanitized, false);
+  assert.equal("values" in sanitized, false);
+  assert.equal("legacyField" in sanitized, false);
 });
 
 test("schema placement and text style keep outside fields before details after Journal", () => {
@@ -386,7 +380,7 @@ test("sleep field is protected and restored when missing or retired", () => {
   assert.match(app.protectedFieldMessage(restored), /average-sleep/);
 });
 
-test("text field lines normalize from numeric and legacy sizes while styles persist", () => {
+test("text field lines normalize from numeric sizes while styles persist", () => {
   const app = loadApp();
   const schema = app.normalizeSchema([
     {
@@ -396,8 +390,8 @@ test("text field lines normalize from numeric and legacy sizes while styles pers
       options: [{ value: 1, label: "Calm", color: "#6B342E" }]
     },
     { id: "journal", type: "journal", title: "Journal" },
-    { id: "legacy-small", type: "text", title: "Small", size: "small" },
-    { id: "legacy-big", type: "text", title: "Big", size: "big" },
+    { id: "string-small", type: "text", title: "Old small", size: "small" },
+    { id: "string-big", type: "text", title: "Old big", size: "big" },
     { id: "plain-lines", type: "text", title: "Lines", size: 9 },
     { id: "new-default", type: "text", title: "Default" },
     { id: "clamped-low", type: "text", title: "Low", size: 1 },
@@ -405,9 +399,9 @@ test("text field lines normalize from numeric and legacy sizes while styles pers
     { id: "rich", type: "text", title: "Rich", size: 6, textStyle: "journal" }
   ]);
   const byId = Object.fromEntries(schema.map((field) => [field.id, field]));
-  assert.equal(byId["legacy-small"].size, 3);
-  assert.equal(byId["legacy-small"].textStyle, "plain");
-  assert.equal(byId["legacy-big"].size, 6);
+  assert.equal(byId["string-small"].size, 4);
+  assert.equal(byId["string-small"].textStyle, "plain");
+  assert.equal(byId["string-big"].size, 4);
   assert.equal(byId["plain-lines"].size, 9);
   assert.equal(byId["plain-lines"].textStyle, "plain");
   assert.equal(byId["new-default"].size, 4);
@@ -417,7 +411,7 @@ test("text field lines normalize from numeric and legacy sizes while styles pers
   assert.equal(byId.rich.textStyle, "journal");
 });
 
-test("journal-style text fields sanitize and strip empty rich text on migration", () => {
+test("journal-style text fields sanitize and strip empty rich text", () => {
   const app = loadApp();
   app.setState({
     schema: app.normalizeSchema([
@@ -432,16 +426,16 @@ test("journal-style text fields sanitize and strip empty rich text on migration"
       { id: "plain", type: "text", title: "Plain" }
     ])
   });
-  const migrated = app.migrateRecord({
+  const sanitized = app.sanitizeEntryRecord({
     note: '<div>  Keep   spaces  </div><div><br></div><div><b>Bold</b> and <i>italic</i></div><script>ignored()</script>',
     plain: '<b>keep literal</b>'
   });
   assert.equal(
-    migrated.note,
+    sanitized.note,
     '<div>  Keep   spaces  </div><div><br></div><div><strong>Bold</strong> and <em>italic</em></div>'
   );
-  assert.equal(migrated.plain, '<b>keep literal</b>');
-  assert.equal(app.migrateRecord({ note: "<div><br></div>" }).note, undefined);
+  assert.equal(sanitized.plain, '<b>keep literal</b>');
+  assert.equal(app.sanitizeEntryRecord({ note: "<div><br></div>" }).note, undefined);
 });
 
 test("field manager entry point stays outside the collapsible details card", () => {
@@ -473,10 +467,10 @@ test("journal rich text sanitizes formatting and preserves spaces and blank line
   assert.equal(app.journalHasContent('<div> keep spaces </div>'), true);
 });
 
-test("migrateRecord maps legacy keys, validates values, and preserves updatedAt", () => {
+test("sanitizeEntryRecord validates current fields and ignores legacy keys", () => {
   const app = loadApp();
   app.setState({ schema: app.normalizeSchema(undefined) });
-  const migrated = app.migrateRecord({
+  const sanitized = app.sanitizeEntryRecord({
     grade: 4,
     work: "3",
     social: 99,
@@ -486,24 +480,24 @@ test("migrateRecord maps legacy keys, validates values, and preserves updatedAt"
     unknown: "ignored",
     updatedAt: "2024-01-02T03:04:05.000Z"
   });
-  assert.equal(migrated.mood, 4);
-  assert.equal(migrated.work, 3);
-  assert.equal(migrated.master, 2.5);
-  assert.equal(migrated.chakra, "yes");
-  assert.equal(migrated.comment, " old note ");
-  assert.equal(migrated.updatedAt, "2024-01-02T03:04:05.000Z");
-  assert.equal("grade" in migrated, false);
-  assert.equal("social" in migrated, false);
-  assert.equal("unknown" in migrated, false);
+  assert.equal(sanitized.work, 3);
+  assert.equal(sanitized.master, 2.5);
+  assert.equal(sanitized.chakra, "yes");
+  assert.equal(sanitized.comment, " old note ");
+  assert.equal(sanitized.updatedAt, "2024-01-02T03:04:05.000Z");
+  assert.equal("grade" in sanitized, false);
+  assert.equal("mood" in sanitized, false);
+  assert.equal("social" in sanitized, false);
+  assert.equal("unknown" in sanitized, false);
 
-  assert.deepEqual(toPlain(app.migrateRecord({ mood: 1.5, chakra: "maybe", comment: 5 })), {});
-  assert.equal(app.migrateRecord({ comment: "x".repeat(4100) }).comment.length, 4000);
+  assert.deepEqual(toPlain(app.sanitizeEntryRecord({ mood: 1.5, chakra: "maybe", comment: 5 })), {});
+  assert.equal(app.sanitizeEntryRecord({ comment: "x".repeat(4100) }).comment.length, 4000);
 
-  const migratedJournal = app.migrateRecord({
+  const sanitizedJournal = app.sanitizeEntryRecord({
     journal: '<div>  Keep   spaces  </div><div><br></div><div><b>Bold</b> and <i>italic</i></div><script>ignored()</script>'
   });
-  assert.equal(migratedJournal.journal, '<div>  Keep   spaces  </div><div><br></div><div><strong>Bold</strong> and <em>italic</em></div>');
-  assert.deepEqual(toPlain(app.migrateRecord({ journal: "<div><br></div>" })), {});
+  assert.equal(sanitizedJournal.journal, '<div>  Keep   spaces  </div><div><br></div><div><strong>Bold</strong> and <em>italic</em></div>');
+  assert.deepEqual(toPlain(app.sanitizeEntryRecord({ journal: "<div><br></div>" })), {});
 });
 
 test("sanitizeDailyEntries filters the schema sentinel and empty records", () => {
@@ -663,6 +657,7 @@ test("startup waits for INITIAL_SESSION before choosing the access screen", () =
   assert.match(html, /class="pin-keypad"/);
   assert.doesNotMatch(html, /class="pin-digit"/);
   assert.doesNotMatch(html, /id="pin-input"/);
+  assert.doesNotMatch(html, /pin-legacy/);
 
   const app = loadApp();
   const elements = app.getElements();
@@ -680,19 +675,23 @@ test("startup waits for INITIAL_SESSION before choosing the access screen", () =
   assert.equal(elements.pinScreen.hidden, true);
   assert.equal(elements.unlockScreen.hidden, false);
 
-  // Legacy records (no version/pinLength) open the fallback unlock field instead of the 4-digit boxes.
-  app.setLocalStorage(`spirits-device-key:${user.id}`, "{}");
+  // Older wrappers without current metadata are ignored, so password unlock can set a fresh PIN.
+  app.setLocalStorage(`spirits-device-key:${user.id}`, JSON.stringify({
+    version: 1,
+    pinLength: 6,
+    ciphertext: "x",
+    iv: "x",
+    salt: "x",
+    iterations: 310000
+  }));
   app.handleAuthStateChange("INITIAL_SESSION", { user });
   assert.equal(elements.loadingScreen.hidden, true);
   assert.equal(elements.authScreen.hidden, true);
-  assert.equal(elements.unlockScreen.hidden, true);
-  assert.equal(elements.pinScreen.hidden, false);
-  assert.equal(elements.pinLegacyField.hidden, false);
-  assert.equal(elements.pinDigitField.hidden, true);
-  assert.match(elements.pinIntro.textContent, /older format/i);
-  assert.equal(elements.pinSubmit.textContent, "Unlock and update PIN");
+  assert.equal(elements.pinScreen.hidden, true);
+  assert.equal(elements.unlockScreen.hidden, false);
+  assert.equal(elements.pinIntro.textContent.includes("older format"), false);
 
-  // Modern 4-digit records open the four-box PIN screen.
+  // Current 4-digit wrappers open the four-slot PIN screen.
   app.setLocalStorage(`spirits-device-key:${user.id}`, JSON.stringify({
     version: 2,
     pinLength: 4,
@@ -703,8 +702,7 @@ test("startup waits for INITIAL_SESSION before choosing the access screen", () =
   }));
   app.handleAuthStateChange("INITIAL_SESSION", { user });
   assert.equal(elements.pinScreen.hidden, false);
-  assert.equal(elements.pinLegacyField.hidden, true);
-  assert.equal(elements.pinDigitField.hidden, false);
+  assert.equal(elements.unlockScreen.hidden, true);
   assert.match(elements.pinIntro.textContent, /4-digit/);
   assert.equal(elements.pinSubmit.textContent, "Unlock journal");
 
@@ -732,11 +730,10 @@ test("PIN entry uses four dots and an in-app keypad without password fields", ()
   }
   assert.equal([...pinForm.matchAll(/class="pin-slot"/g)].length, 4);
   assert.equal([...pinSetupForm.matchAll(/class="pin-slot"/g)].length, 8);
-  assert.match(pinForm, /class="pin-legacy-input" type="text"[^>]*autocomplete="off"/);
-  assert.match(pinForm, /id="pin-legacy-input"[^>]*data-lpignore="true"/);
+  assert.doesNotMatch(pinForm, /pin-legacy/);
+  assert.doesNotMatch(css, /\.pin-legacy-input/);
   assert.match(css, /\.pin-slot\.is-filled::after\s*\{[^}]*border-radius:\s*50%/s);
   assert.match(css, /\.pin-key\s*\{[^}]*min-height:/s);
-  assert.match(css, /\.pin-legacy-input\s*\{[^}]*-webkit-text-security:\s*disc/s);
 });
 
 test("PIN key input stays four digits and supports clear and backspace", () => {
@@ -749,33 +746,27 @@ test("PIN key input stays four digits and supports clear and backspace", () => {
   assert.equal(app.applyPinKey("12", "x"), "12");
 });
 
-test("device PIN wraps use v2 metadata while legacy 6-digit wrappers still unlock", async () => {
+test("device PIN wraps require v2 metadata and reject legacy wrappers", async () => {
   const app = loadApp();
   const user = { id: "user-1", email: "journal@example.test" };
   app.setState({ currentUser: user, masterKey: await generateMasterKey() });
   const storageKey = `spirits-device-key:${user.id}`;
 
-  await app.saveDevicePin("123456");
+  await app.saveDevicePin("1234");
   const modern = JSON.parse(app.getLocalStorage(storageKey));
   assert.equal(modern.version, 2);
   assert.equal(modern.pinLength, 4);
-
-  // Simulate an existing 6-digit record saved before version/pinLength metadata existed.
-  delete modern.version;
-  delete modern.pinLength;
-  app.setLocalStorage(storageKey, JSON.stringify(modern));
-  assert.equal(app.isLegacyDevicePin(), true);
-
-  const legacyUnlockedKey = await app.unwrapDevicePin("123456");
-  assert.equal(legacyUnlockedKey.type, "secret");
-  assert.equal(legacyUnlockedKey.extractable, true);
-
-  await app.saveDevicePin("4321", legacyUnlockedKey);
-  const migrated = JSON.parse(app.getLocalStorage(storageKey));
-  assert.equal(migrated.version, 2);
-  assert.equal(migrated.pinLength, 4);
-  assert.equal(app.isLegacyDevicePin(), false);
-
-  const unlockedKey = await app.unwrapDevicePin("4321");
+  assert.equal(app.hasDevicePin(), true);
+  const unlockedKey = await app.unwrapDevicePin("1234");
   assert.equal(unlockedKey.type, "secret");
+  assert.equal(unlockedKey.extractable, true);
+
+  // Simulate an existing 6-digit wrapper saved before version/pinLength metadata existed.
+  await app.saveDevicePin("123456");
+  const legacy = JSON.parse(app.getLocalStorage(storageKey));
+  delete legacy.version;
+  delete legacy.pinLength;
+  app.setLocalStorage(storageKey, JSON.stringify(legacy));
+  assert.equal(app.hasDevicePin(), false);
+  await assert.rejects(() => app.unwrapDevicePin("123456"), /settings are invalid/);
 });

@@ -44,14 +44,6 @@ const JOURNAL_ENTITY_MAP = {
     { group: "Stone & ink", colors: ["#E4DED3", "#C4BBAE", "#9D9488", "#746D64", "#4D4842", "#2A2622"] },
     { group: "Quiet accents", colors: ["#D1C2B2", "#B99A91", "#A98A70", "#8C927E", "#777F8B", "#7C7181"] }
   ];
-  const LEGACY_MOOD_COLORS = new Map([
-    ["#642f3b", "#6b342e"],
-    ["#b9514e", "#995d50"],
-    ["#d57e72", "#bd8873"],
-    ["#a6b6ad", "#aaa18f"],
-    ["#81a47b", "#899078"],
-    ["#d4ad59", "#b99a5f"]
-  ]);
   const DEFAULT_SCHEMA = [
     {
       id: "mood", type: "mood", title: "Mood",
@@ -71,7 +63,7 @@ const JOURNAL_ENTITY_MAP = {
     { id: "master", type: "scale", title: "Master presence", min: 1, max: 5, labels: ["A little", "2", "Present", "4", "Very present"] },
     { id: "satsang", type: "scale", title: "Satsang intensity", min: 1, max: 5, labels: ["Very light", "Light", "Medium", "Intense", "Very intense"] },
     { id: "sleep", type: "scale", title: "Hours of sleep", min: 0, max: 9, labels: ["0 hours", "1 hour", "2 hours", "3 hours", "4 hours", "5 hours", "6 hours", "7 hours", "8 hours", "9 hours"] },
-    { id: "comment", type: "text", title: "A note", size: "small" }
+    { id: "comment", type: "text", title: "A note", size: 3 }
   ].map((field) => ({ ...field, deletedFromForm: false }));
   const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -146,9 +138,6 @@ const JOURNAL_ENTITY_MAP = {
     pinScreen: document.querySelector("#pin-screen"),
     pinForm: document.querySelector("#pin-form"),
     pinIntro: document.querySelector("#pin-intro"),
-    pinLegacyField: document.querySelector("#pin-legacy-field"),
-    pinLegacyInput: document.querySelector("#pin-legacy-input"),
-    pinDigitField: document.querySelector("#pin-digit-field"),
     pinSlots: document.querySelector("#pin-slots"),
     pinKeypad: document.querySelector("#pin-keypad"),
     pinSubmit: document.querySelector("#pin-submit"),
@@ -454,8 +443,6 @@ const JOURNAL_ENTITY_MAP = {
   }
 
   function normalizeTextSize(value) {
-    if (value === "small") return 3;
-    if (value === "big") return 6;
     if (typeof value === "number" && Number.isFinite(value)) {
       return Math.min(MAX_TEXT_LINES, Math.max(MIN_TEXT_LINES, Math.round(value)));
     }
@@ -483,14 +470,11 @@ const JOURNAL_ENTITY_MAP = {
         Number.isInteger(option?.value) && option.value >= 1 && option.value <= 9 &&
         typeof option.label === "string" && option.label.trim() &&
         /^#[0-9a-f]{6}$/i.test(option.color)
-      ).map((option) => {
-        const color = option.color.toLowerCase();
-        return {
-          value: option.value,
-          label: option.label.trim().slice(0, 48),
-          color: LEGACY_MOOD_COLORS.get(color) || color
-        };
-      });
+      ).map((option) => ({
+        value: option.value,
+        label: option.label.trim().slice(0, 48),
+        color: option.color.toLowerCase()
+      }));
       if (field.options.length !== candidate.options.length || !field.options.length ||
           new Set(field.options.map((option) => option.value)).size !== field.options.length) return null;
     } else if (field.type === "scale") {
@@ -543,55 +527,17 @@ const JOURNAL_ENTITY_MAP = {
     return ensureSleepField(ensureJournalField(normalized), ids);
   }
 
-  function legacySchemaFields(input) {
-    if (!input || typeof input !== "object" || Array.isArray(input) || !Array.isArray(input.fields)) return null;
-    return input.fields.map((field) => {
-      if (!field || typeof field !== "object" || Array.isArray(field) || field.type !== "scale") return field;
-      const labels = field.labels && typeof field.labels === "object" && !Array.isArray(field.labels) ? field.labels : {};
-      const labeledValues = Object.keys(labels).map(Number)
-        .filter((value) => Number.isInteger(value) && value >= 0 && value <= 9)
-        .sort((a, b) => a - b);
-      const min = Number.isInteger(field.min) && field.min >= 0 && field.min <= 9
-        ? field.min
-        : (labeledValues.length ? labeledValues[0] : 0);
-      const rawMax = Number.isInteger(field.max) && field.max >= 0 && field.max <= 9
-        ? field.max
-        : (labeledValues.length ? labeledValues[labeledValues.length - 1] : 9);
-      const max = Math.max(min, rawMax);
-      return {
-        id: field.id,
-        type: "scale",
-        title: field.title,
-        deletedFromForm: field.deletedFromForm === true,
-        min,
-        max,
-        labels: Array.from({ length: max - min + 1 }, (_, index) => {
-          const value = min + index;
-          const label = labels[value];
-          return typeof label === "string" && label.trim() ? label.trim().slice(0, 48) : String(value);
-        })
-      };
-    });
-  }
-
   function recoverSchema(input) {
-    let source = input;
-    let legacyFormat = false;
-    const legacyFields = legacySchemaFields(input);
-    if (legacyFields) {
-      source = legacyFields;
-      legacyFormat = true;
-    }
-    if (!Array.isArray(source) || source.length === 0) {
+    if (!Array.isArray(input) || input.length === 0) {
       return {
         schema: defaultSchema(),
-        droppedInvalid: input !== undefined && input !== null && input !== "" && !Array.isArray(input) && !legacyFormat
+        droppedInvalid: input !== undefined && input !== null && input !== "" && !Array.isArray(input)
       };
     }
     const ids = new Set();
     const normalized = [];
     let droppedInvalid = false;
-    for (const candidate of source) {
+    for (const candidate of input) {
       const field = normalizeSchemaField(candidate, ids);
       if (!field) {
         droppedInvalid = true;
@@ -610,39 +556,32 @@ const JOURNAL_ENTITY_MAP = {
     return { schema: ensureSleepField(ensureJournalField(normalized), ids), droppedInvalid };
   }
 
-  function migrateRecord(source) {
+  function sanitizeEntryRecord(source) {
     const record = {};
     if (!source || typeof source !== "object" || Array.isArray(source)) return record;
-    const legacyValues = source.values && typeof source.values === "object" && !Array.isArray(source.values)
-      ? source.values
-      : null;
-    const flat = legacyValues ? { ...legacyValues, ...source } : source;
-    for (const [key, value] of Object.entries(flat)) {
-      if (key === "values") continue;
+    for (const [key, value] of Object.entries(source)) {
       if (key === "updatedAt" && typeof value === "string") {
         record.updatedAt = value;
         continue;
       }
-      const id = key === "grade" ? "mood" : key === "comment" ? "comment" : key;
-      if (!schema.some((field) => field.id === id)) continue;
-      if (value === null || value === undefined || value === "") continue;
-      const field = schema.find((candidate) => candidate.id === id);
+      const field = schema.find((candidate) => candidate.id === key);
+      if (!field || value === null || value === undefined || value === "") continue;
       if (field.type === "mood" || field.type === "scale") {
         const numeric = Number(value);
         if (Number.isFinite(numeric) && numeric >= (field.type === "mood" ? 1 : 0) && numeric <= 9 &&
-            (field.type !== "mood" || Number.isInteger(numeric))) record[id] = numeric;
+            (field.type !== "mood" || Number.isInteger(numeric))) record[key] = numeric;
       } else if (field.type === "yesno" && ["yes", "no"].includes(value)) {
-        record[id] = value;
+        record[key] = value;
       } else if (field.type === "text" && typeof value === "string") {
         if (field.textStyle === "journal") {
           const rich = sanitizeJournalHtml(value);
-          if (journalHasContent(rich)) record[id] = rich;
+          if (journalHasContent(rich)) record[key] = rich;
         } else {
-          record[id] = value.slice(0, 4000);
+          record[key] = value.slice(0, 4000);
         }
       } else if (field.type === "journal" && typeof value === "string") {
         const journal = sanitizeJournalHtml(value);
-        if (journalHasContent(journal)) record[id] = journal;
+        if (journalHasContent(journal)) record[key] = journal;
       }
     }
     return record;
@@ -652,7 +591,7 @@ const JOURNAL_ENTITY_MAP = {
     const cleaned = {};
     for (const [date, source] of Object.entries(input)) {
       if (date === SCHEMA_ENTRY_DATE || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-      const record = migrateRecord(source);
+      const record = sanitizeEntryRecord(source);
       if (Object.keys(record).some((key) => key !== "updatedAt")) cleaned[date] = record;
     }
     return cleaned;
@@ -780,13 +719,18 @@ const JOURNAL_ENTITY_MAP = {
     }
   }
 
-  function hasDevicePin(userId = currentUser?.id) {
-    return Boolean(readStoredDevicePin(userId));
+  function pinRecordIsCurrent(record) {
+    return Boolean(record &&
+      record.version === DEVICE_PIN_VERSION &&
+      record.pinLength === PIN_LENGTH &&
+      typeof record.ciphertext === "string" && record.ciphertext &&
+      typeof record.iv === "string" && record.iv &&
+      typeof record.salt === "string" && record.salt &&
+      Number.isInteger(record.iterations) && record.iterations >= 210000);
   }
 
-  function isLegacyDevicePin(userId = currentUser?.id) {
-    const record = readStoredDevicePin(userId);
-    return Boolean(record) && (record.version !== DEVICE_PIN_VERSION || record.pinLength !== PIN_LENGTH);
+  function hasDevicePin(userId = currentUser?.id) {
+    return pinRecordIsCurrent(readStoredDevicePin(userId));
   }
 
   async function saveDevicePin(pin, key = masterKey) {
@@ -825,7 +769,7 @@ const JOURNAL_ENTITY_MAP = {
     } catch {
       throw new Error("The trusted-device PIN settings are invalid. Use your account password.");
     }
-    if (!wrapped || !Number.isInteger(wrapped.iterations) || wrapped.iterations < 210000) {
+    if (!pinRecordIsCurrent(wrapped)) {
       throw new Error("The trusted-device PIN settings are invalid. Use your account password.");
     }
     const wrappingKey = await deriveWrappingKey(pin, fromBase64(wrapped.salt), wrapped.iterations);
@@ -900,7 +844,6 @@ const JOURNAL_ENTITY_MAP = {
     setPinValue("create", "");
     setPinValue("confirm", "");
     setPinSetupStage("create");
-    elements.pinLegacyInput.value = "";
   }
 
   function isEditableTarget(target) {
@@ -910,7 +853,7 @@ const JOURNAL_ENTITY_MAP = {
 
   function activePinEntryMode() {
     if (!elements.pinSetupScreen.hidden) return "setup";
-    if (!elements.pinScreen.hidden && !isLegacyDevicePin()) return "unlock";
+    if (!elements.pinScreen.hidden) return "unlock";
     return "";
   }
 
@@ -991,7 +934,6 @@ const JOURNAL_ENTITY_MAP = {
   }
 
   function pinEntryComplete() {
-    if (isLegacyDevicePin()) return elements.pinLegacyInput.value.trim().length > 0;
     return getPinValue("unlock").length === PIN_LENGTH;
   }
 
@@ -1013,7 +955,6 @@ const JOURNAL_ENTITY_MAP = {
   function setPinUnlockBusy(busy) {
     elements.pinForm.classList.toggle("is-busy", busy);
     setPinKeypadDisabled(elements.pinKeypad, busy);
-    elements.pinLegacyInput.disabled = busy;
     elements.pinUsePassword.disabled = busy;
     elements.pinLockedLogout.disabled = busy;
     setAccessButtonBusy(elements.pinSubmit, busy);
@@ -1027,43 +968,23 @@ const JOURNAL_ENTITY_MAP = {
     syncPinSetupState();
   }
 
-  function focusPinUnlockEntry() {
-    if (isLegacyDevicePin()) {
-      elements.pinLegacyInput.focus();
-    } else {
-      focusPinKeypad(elements.pinKeypad);
-    }
-  }
-
   function showPinScreen() {
-    const legacy = isLegacyDevicePin();
-    elements.pinLegacyField.hidden = !legacy;
-    elements.pinLegacyInput.required = legacy;
-    elements.pinDigitField.hidden = legacy;
-    elements.pinIntro.textContent = legacy
-      ? "Your saved PIN uses the older format. Enter it once to unlock, then choose a new 4-digit PIN for this device."
-      : "Enter your 4-digit device PIN to open your journal. If the PIN does not work, use your account password or Recovery Key instead.";
-    elements.pinSubmit.dataset.idleLabel = legacy ? "Unlock and update PIN" : "Unlock journal";
+    elements.pinIntro.textContent = "Enter your 4-digit device PIN to open your journal. If the PIN does not work, use your account password or Recovery Key instead.";
+    elements.pinSubmit.dataset.idleLabel = "Unlock journal";
     elements.pinSubmit.dataset.busyLabel = "Unlocking…";
     clearPinInputs();
     setAccessStatus(elements.pinStatus, "");
     showAccessScreen(elements.pinScreen);
     setPinUnlockBusy(false);
-    focusPinUnlockEntry();
+    focusPinKeypad(elements.pinKeypad);
   }
 
   function showPinSetupScreen() {
-    const replacingLegacy = isLegacyDevicePin();
-    elements.pinSetupIntro.textContent = replacingLegacy
-      ? "Choose a new 4-digit PIN to replace the older PIN on this device. It is stored only on this device and does not replace your account password or Recovery Key."
-      : "Your 4-digit PIN is stored only on this device. It does not replace your account password or Recovery Key.";
+    elements.pinSetupIntro.textContent = "Your 4-digit PIN is stored only on this device. It does not replace your account password or Recovery Key.";
     elements.pinSetupSubmit.dataset.idleLabel = "Save PIN and open journal";
     elements.pinSetupSubmit.dataset.busyLabel = "Saving PIN…";
     clearPinInputs();
-    setAccessStatus(
-      elements.pinSetupStatus,
-      replacingLegacy ? "Your old PIN was accepted. Set a new 4-digit PIN to finish updating this device." : ""
-    );
+    setAccessStatus(elements.pinSetupStatus, "");
     showAccessScreen(elements.pinSetupScreen);
     setPinSetupBusy(false);
     focusPinKeypad(elements.pinSetupKeypad);
@@ -1179,22 +1100,9 @@ const JOURNAL_ENTITY_MAP = {
     } else {
       schema = defaultSchema();
     }
-    const decrypted = await Promise.all(data.map(async (row) => {
-      const source = await decryptEntry(row);
-      const needsMigration = !schemaDroppedInvalid && Object.keys(source).some((key) =>
-        key === "grade" || key === "values" ||
-        (key !== "updatedAt" && !schema.some((field) => field.id === key))
-      );
-      return [row.entry_date, migrateRecord(source), needsMigration];
-    }));
-    entries = sanitizeDailyEntries(Object.fromEntries(decrypted.map(([date, record]) => [date, record])));
+    const decrypted = await Promise.all(data.map(async (row) => [row.entry_date, await decryptEntry(row)]));
+    entries = sanitizeDailyEntries(Object.fromEntries(decrypted));
     if (!schemaRow || (!schemaDroppedInvalid && JSON.stringify(schema) !== JSON.stringify(storedSchema))) await saveSchema(schema);
-    const migratedRecords = Object.fromEntries(
-      decrypted
-        .filter(([, record, needsMigration]) => needsMigration && isDailyRecord(record))
-        .map(([date, record]) => [date, record])
-    );
-    if (Object.keys(migratedRecords).length) await saveCloudEntries(migratedRecords);
     renderMetricOptions();
     renderMainFields();
     renderDailyFields();
@@ -1212,9 +1120,9 @@ const JOURNAL_ENTITY_MAP = {
       await saveEntryRow(date, dailyRecords[date], entries[date]?.updatedAt || null, conflictMessage)
     ]));
     for (const [date, { record, row }] of saved) {
-      const migrated = migrateRecord(record);
-      migrated.updatedAt = row.updated_at;
-      entries[date] = migrated;
+      const sanitized = sanitizeEntryRecord(record);
+      sanitized.updatedAt = row.updated_at;
+      entries[date] = sanitized;
     }
     renderHome();
     renderData();
@@ -1756,7 +1664,7 @@ const JOURNAL_ENTITY_MAP = {
     const { record: nextRecord, row: savedRow } = await saveShiftedEntryRow(date, destination, record);
 
     delete entries[date];
-    const movedRecord = migrateRecord(nextRecord);
+    const movedRecord = sanitizeEntryRecord(nextRecord);
     movedRecord.updatedAt = savedRow.updated_at || nextRecord.updatedAt;
     entries[destination] = movedRecord;
     renderHome();
@@ -2938,7 +2846,7 @@ const JOURNAL_ENTITY_MAP = {
   async function unlockJournal() {
     await loadCloudEntries();
     elements.unlockPassword.value = "";
-    if (!hasDevicePin() || isLegacyDevicePin()) {
+    if (!hasDevicePin()) {
       showPinSetupScreen();
       return;
     }
@@ -2949,15 +2857,8 @@ const JOURNAL_ENTITY_MAP = {
   async function handlePinSubmit(event) {
     event?.preventDefault();
     if (pinSubmissionInFlight) return;
-    const legacy = isLegacyDevicePin();
-    const pin = legacy ? elements.pinLegacyInput.value.trim() : getPinValue("unlock");
-    if (legacy) {
-      if (!/^\d{6,12}$/.test(pin)) {
-        setAccessStatus(elements.pinStatus, "Enter your current 6–12 digit PIN, or use your account password.", true);
-        elements.pinLegacyInput.focus();
-        return;
-      }
-    } else if (!/^\d{4}$/.test(pin)) {
+    const pin = getPinValue("unlock");
+    if (!/^\d{4}$/.test(pin)) {
       setAccessStatus(elements.pinStatus, "Enter all 4 digits of your PIN.", true);
       focusPinKeypad(elements.pinKeypad);
       return;
@@ -2974,7 +2875,7 @@ const JOURNAL_ENTITY_MAP = {
       clearUnlockedState();
       clearPinInputs();
       setAccessStatus(elements.pinStatus, error.message, true);
-      focusPinUnlockEntry();
+      focusPinKeypad(elements.pinKeypad);
     } finally {
       pinSubmissionInFlight = false;
       setPinUnlockBusy(false);
@@ -3466,10 +3367,6 @@ const JOURNAL_ENTITY_MAP = {
     elements.unlockSubmit.dataset.busyLabel = "Unlocking…";
     elements.unlockForm.addEventListener("submit", handleUnlockSubmit);
     elements.pinForm.addEventListener("submit", handlePinSubmit);
-    elements.pinLegacyInput.addEventListener("input", () => {
-      setAccessStatus(elements.pinStatus, "");
-      syncPinUnlockState();
-    });
     wirePinKeypad(elements.pinKeypad, applyUnlockPinKey);
     elements.pinSetupForm.addEventListener("submit", handlePinSetup);
     wirePinKeypad(elements.pinSetupKeypad, applySetupPinKey);

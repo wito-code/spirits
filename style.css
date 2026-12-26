@@ -388,11 +388,6 @@ h1, h2, h3, .today-number, .details-summary strong, .dialog-heading h2, .field-e
   text-transform: uppercase;
 }
 .pin-key-utility[data-pin-key="backspace"] { font-size: 18px; letter-spacing: 0; text-transform: none; }
-.pin-legacy-input {
-  -webkit-text-security: disc;
-  text-security: disc;
-  letter-spacing: .22em;
-}
 .pin-form.is-busy .pin-field { pointer-events: none; }
 .pin-form.is-busy .pin-slot { animation: pin-breathe 1.25s ease-in-out infinite; }
 .pin-form.is-busy .pin-slot:nth-child(2) { animation-delay: .1s; }
